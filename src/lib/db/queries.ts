@@ -1,5 +1,6 @@
 import "server-only";
-import { createClient } from "@/lib/supabase/server";
+import { getDb } from "@/lib/supabase/system";
+import { recordActivity } from "@/lib/db/activity";
 import { buildPreviewComments } from "@/lib/preview";
 import { decrypt, encrypt } from "@/lib/crypto";
 import { defaultAutomation, defaultCategoryRules, defaultPersonality } from "@/lib/db/defaults";
@@ -35,7 +36,9 @@ import type {
  */
 
 async function db() {
-  const supabase = await createClient();
+  // Cookie-backed (RLS) for interactive requests; service-role inside the
+  // scheduler/cron system pass, where no session exists — see system.ts.
+  const supabase = await getDb();
   if (!supabase) {
     throw new Error(
       "Supabase is not configured. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY."
@@ -1645,6 +1648,8 @@ interface JobRow {
   attempts: number;
   max_attempts: number;
   last_error: string | null;
+  /** Set while a worker holds the claim; null when idle. */
+  locked_at?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -1751,6 +1756,106 @@ export async function claimJobs(userId: string, limit: number): Promise<Automati
     if (updated) claimed.push(mapJob(updated as JobRow));
   }
   return claimed;
+}
+
+/**
+ * How long a `running` claim may go untouched before another worker may
+ * treat the owner as dead and recover the job. Configurable via
+ * AUTOMATION_STALE_LOCK_MS (default5 minutes, floor10 seconds).
+ */
+export function staleLockTimeoutMs(): number {
+  const raw = Number(process.env.AUTOMATION_STALE_LOCK_MS ?? "");
+  const ms = Number.isFinite(raw) && raw > 0 ? raw : 300_000;
+  return Math.max(10_000, Math.floor(ms));
+}
+
+export interface StaleRecoveryResult {
+  /** Interrupted jobs returned to `pending` for another attempt. */
+  recovered: number;
+  /** Interrupted jobs whose retry budget was already spent → `failed`. */
+  failed: number;
+}
+
+/**
+ * Crash recovery for interrupted jobs: rows stuck in `running` beyond the
+ * stale-lock timeout are made eligible again.
+ *
+ * Safety properties:
+ *  - **Concurrent workers:** every transition re-checks BOTH
+ *    `status = 'running'` AND the exact `locked_at` value that was observed,
+ *    as a conditional UPDATE. A live worker that finished the job (or a
+ *    second reaper) between our read and our write always wins — the update
+ *    affects0 rows and we skip, so a healthy claim is never stolen.
+ *  - **Retry limits:** a job whose `attempts` already reached `max_attempts`
+ *    is moved straight to `failed` (never requeued into a hot loop).
+ *  - **Idempotent & cheap:** a no-op select when nothing is stale; summary
+ *    recorded in the activity log (`automation.recover`) only when something
+ *    actually changed.
+ */
+export async function recoverStaleJobs(userId: string): Promise<StaleRecoveryResult> {
+  const supabase = await db();
+  const timeoutMs = staleLockTimeoutMs();
+  const cutoff = Date.now() - timeoutMs;
+  const nowIso = new Date().toISOString();
+
+  const { data, error } = await supabase
+    .from("automation_jobs")
+    .select("*")
+    .eq("user_id", userId)
+    .eq("status", "running")
+    .limit(50);
+  if (error) throw mapError(error);
+
+  const stale = ((data ?? []) as JobRow[]).filter((row) => {
+    const locked = row.locked_at ? Date.parse(row.locked_at) : NaN;
+    return Number.isFinite(locked) && locked < cutoff;
+  });
+
+  let recovered = 0;
+  let failed = 0;
+  const seenTypes = new Set<string>();
+
+  for (const row of stale) {
+    const exhausted = (row.attempts ?? 0) >= Math.max(1, row.max_attempts ?? 3);
+    const patch: Record<string, unknown> = exhausted
+      ? {
+          status: "failed",
+          locked_at: null,
+          last_error:
+            row.last_error ??
+            "Interrupted run — retry budget already spent; marked failed by job recovery.",
+        }
+      : { status: "pending", locked_at: null, run_after: nowIso };
+
+    const { data: updated, error: updErr } = await supabase
+      .from("automation_jobs")
+      .update(patch)
+      .eq("id", row.id)
+      .eq("user_id", userId)
+      .eq("status", "running")
+      .eq("locked_at", row.locked_at as string)
+      .select("id")
+      .maybeSingle();
+    if (updErr) throw mapError(updErr);
+    if (!updated) continue; // a live worker won the race — leave its claim alone
+
+    seenTypes.add(row.type);
+    if (exhausted) failed += 1;
+    else recovered += 1;
+  }
+
+  if (recovered + failed > 0) {
+    const typeList = [...seenTypes].join(", ");
+    await recordActivity(
+      userId,
+      "automation.recover",
+      failed > 0
+        ? `Interrupted jobs recovered (${recovered} requeued, ${failed} failed)`
+        : `Interrupted jobs recovered (${recovered} requeued)`,
+      `Stale lock older than ${Math.round(timeoutMs / 1000)}s — ${typeList}`.slice(0, 500)
+    );
+  }
+  return { recovered, failed };
 }
 
 export async function succeedJob(userId: string, jobId: string): Promise<void> {

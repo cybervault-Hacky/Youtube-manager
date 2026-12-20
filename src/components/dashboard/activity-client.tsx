@@ -69,6 +69,7 @@ const CATEGORY_META: Record<
   "automation.start": { icon: RefreshCw, className: "bg-emerald-500/12 text-emerald-400" },
   "automation.stop": { icon: ShieldAlert, className: "bg-amber-500/12 text-amber-400", label: "Paused" },
   "automation.resume": { icon: RefreshCw, className: "bg-emerald-500/12 text-emerald-400" },
+  "automation.recover": { icon: RefreshCw, className: "bg-teal-500/12 text-teal-400", label: "Recovered" },
   "automation.error": { icon: AlertTriangle, className: "bg-amber-500/12 text-amber-400" },
   "automation.update": { icon: PencilLine, className: "bg-zinc-500/12 text-zinc-400" },
   // Account / channels (recorded by real auth + OAuth flows)

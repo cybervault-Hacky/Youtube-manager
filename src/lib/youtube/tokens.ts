@@ -104,8 +104,8 @@ export async function getFreshAccessToken(
 
 /** Marks a channel as needing reconnection without deleting its records. */
 async function supabaseMarkPending(userId: string, channelId: string): Promise<void> {
-  const { createClient } = await import("@/lib/supabase/server");
-  const supabase = await createClient();
+  const { getDb } = await import("@/lib/supabase/system");
+  const supabase = await getDb();
   if (!supabase) return;
   await supabase
     .from("youtube_channels")

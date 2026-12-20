@@ -158,6 +158,7 @@ export type ActivityType =
   | "api.error"
   | "automation.stop"
   | "automation.resume"
+  | "automation.recover"
   | "oauth.connect";
 
 export interface ActivityEvent {

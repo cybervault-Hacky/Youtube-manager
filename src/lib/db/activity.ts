@@ -1,6 +1,6 @@
 import "server-only";
 import { uid } from "@/lib/utils";
-import { createClient } from "@/lib/supabase/server";
+import { getDb } from "@/lib/supabase/system";
 import type { ActivityType, AppNotification } from "@/lib/db/types";
 
 /** Appends an entry to the user's activity log (RLS-scoped).
@@ -12,7 +12,7 @@ export async function recordActivity(
   detail?: string,
   channelId?: string | null
 ): Promise<void> {
-  const supabase = await createClient();
+  const supabase = await getDb();
   if (!supabase) return;
   await supabase.from("activity_logs").insert({
     user_id: userId,
@@ -33,7 +33,7 @@ export async function notify(
     href?: string;
   }
 ): Promise<void> {
-  const supabase = await createClient();
+  const supabase = await getDb();
   if (!supabase) return;
   await supabase.from("notifications").insert({
     user_id: userId,

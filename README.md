@@ -51,12 +51,22 @@ refused by the automation engine, so nothing fake can ever be mistaken for live 
 | `YOUTUBE_CLIENT_ID` / `_SECRET` | Google OAuth client for one-click channel connect (optional)    |
 | `AUTOMATION_TICK_MS`           | Background engine interval in ms (`0` disables the in-process    |
 |                                | scheduler; default `30000`)                                      |
+| `CRON_SECRET`                  | Shared secret for `POST /api/automation/cron` (platform cron).   |
+|                                | `openssl rand -hex 32`; unset disables the endpoint (503)        |
+| `AUTOMATION_STALE_LOCK_MS`     | Stale-job recovery threshold in ms (default `300000`) — see      |
+|                                | "Background automation" below                                    |
 
 > **There are no provider API keys in the environment.** AI keys are added per user
 > from the AI API Settings dashboard, stored AES-256-GCM encrypted, and decrypted
 > only in-memory for a single server-side call. `OPENAI_BASE_URL` / `GEMINI_BASE_URL`
 > / `ANTHROPIC_BASE_URL` exist solely as test-suite endpoint overrides and must never
 > be set in production.
+>
+> **AI provider setup (production):** the user supplies their own key in
+> Dashboard → **AI & keys** — for Gemini use a Google AI Studio key
+> (`https://aistudio.google.com/apikey`, models `gemini-2.5-flash` /
+> `gemini-2.0-flash`), for OpenAI `gpt-4o-mini`, or Groq `llama-3.3-70b-versatile`.
+> The app works without any AI key (reply generation explains what is missing).
 
 > **Security rules baked into this codebase:** the service-role key is only ever read in
 > `src/lib/supabase/admin.ts` (which imports `server-only`), no `NEXT_PUBLIC_*` secret
@@ -242,7 +252,9 @@ Fill every required value (see the table above). For production, additionally:
 | Variable            | Production value                                                  |
 | ------------------- | ----------------------------------------------------------------- |
 | `SITE_URL`          | Your public origin, e.g. `https://app.example.com` (no trailing slash) — OAuth redirect URIs are built from it |
-| `AUTOMATION_TICK_MS`| `30000` (default). Must be **> 0** in production or the background engine never runs; the dashboard shows the scheduler state honestly either way |
+| `AUTOMATION_TICK_MS`| `30000` (default) runs Path A (in-process interval — single instance only). Set `0` when using Path B (platform cron) instead; the dashboard shows scheduler state honestly either way |
+| `CRON_SECRET`| Required for Path B: a long random secret (`openssl rand -hex 32`) that the platform cron sends as `Authorization: Bearer <secret>` to `POST /api/automation/cron` |
+| `AUTOMATION_STALE_LOCK_MS`| Optional. `300000` (5 min) default — how long a `running` job lock may be untouched before recovery requeues it |
 | `SUPABASE_SERVICE_ROLE_KEY` | Required in production — account deletion and the scheduler both depend on it |
 | `YOUTUBE_*` test overrides | **Leave unset.** `YOUTUBE_OAUTH_TOKEN_URL` / `YOUTUBE_API_BASE_URL` / `*_BASE_URL` are integration-test hooks only |
 
@@ -299,9 +311,57 @@ Reverse-proxy/TLS termination is the platform's job. Recommended response header
 `Permissions-Policy`) are already sent by `next.config.ts`; add HSTS and a CSP at
 your edge if your platform doesn't.
 
-### 6. Pre-launch checklist
+### 6. Background automation — choose one scheduler
 
-- [ ] `npm test` — all eight suites green (see Testing).
+The engine can be driven two ways; both run the same code and respect the
+emergency stop:
+
+1. **In-process interval (Path A)** — set `AUTOMATION_TICK_MS` (default
+   `30000`; `0` turns it off). Ticks run inside the Next server via
+   `src/instrumentation.ts`. Use with a **single server instance** only.
+2. **Platform cron (Path B, serverless-friendly)** — set `CRON_SECRET`, set
+   `AUTOMATION_TICK_MS=0`, and point the host's scheduler at the endpoint
+   every minute:
+
+   ```
+   POST /api/automation/cron
+   Authorization: Bearer <CRON_SECRET>     # or: x-cron-secret: <CRON_SECRET>
+   ```
+
+   Without `CRON_SECRET` the endpoint answers `503` with setup instructions;
+   a wrong secret answers `401` (constant-time comparison). Success answers
+   `200 {ok, users, skipped, lastTickAt}` — `users` = accounts ticked,
+   `skipped` = another pass was already running (overlap guard).
+
+   **Configuration examples:**
+   - **Vercel** — `vercel.json`:
+     `{"crons":[{"path":"/api/automation/cron","schedule":"* * * * *"}]}`;
+     add `CRON_SECRET` to project environment variables (Vercel forwards it
+     as the `Authorization` header).
+   - **GitHub Actions** — `schedule: cron: "* * * * *"` + `curl -fsS -X POST
+     -H "Authorization: Bearer $CRON_SECRET" $SITE_URL/api/automation/cron`
+     with `CRON_SECRET` stored as a repository secret.
+   - **Linux / systemd timer / crontab** — the same `curl` every minute.
+
+   **Emergency stop:** the pass skips users with `emergency_stop = true`
+   (enumeration filter) and every handler re-checks the flag, so the
+   dashboard's Stop button halts processing on this path too. The dashboard
+   **Run now** button and `POST /api/automation/tick` (session-authenticated)
+   remain available for manual runs.
+
+### Stale-job recovery
+
+Jobs are claimed with a `locked_at` timestamp. If a worker dies mid-job the
+lock goes stale: on every tick (interval **or** cron) jobs whose `running`
+claim is older than `AUTOMATION_STALE_LOCK_MS` (default 5 min) are
+recovered — returned to `pending` for another attempt, or moved to `failed`
+when their retry budget is already spent. Recovery never steals a healthy
+claim (the transition re-checks status **and** the exact lock it observed)
+and is recorded in the activity log as **Recovered**.
+
+### 7. Pre-launch checklist
+
+- [ ] `npm test` — all nine suites green (see Testing).
 - [ ] `npm run typecheck` and `npm run build` clean.
 - [ ] Migrations applied; every table has RLS enabled (verified by the RLS suite).
 - [ ] `AUTH_SECRET` is a real `openssl rand -hex 32` value (never the example).
@@ -321,7 +381,8 @@ Honest scope of the evidence in this repository:
 | YouTube OAuth state/nonce validation, token exchange/refresh/revocation logic | A real Google account connecting a real channel end-to-end |
 | AI adapters: request shape, error taxonomy, masking, key encryption | Real OpenAI / Anthropic / Gemini billing, quota and model responses |
 | Comment sync, classification, approve/publish, duplicate guards, engine rules | Publishing a real reply to a real YouTube comment |
-| Analytics/activity totals, filters, pagination; emergency stop; personality prompts | — |
+| Analytics/activity totals, filters, pagination; emergency stop; personality prompts | The cron endpoint against a real hosting scheduler with a real `CRON_SECRET` |
+| Stale-job recovery, concurrent claim guards, retry exhaustion, cron auth (401/503/200), emergency stop on cron path | Recovery timing against a real Postgres deployment (stubs mimic the wire protocol) |
 
 Run the manual smoke test with real credentials before announcing launch: sign in
 with Google, connect a real channel, sync comments, generate one draft with a real
@@ -331,7 +392,7 @@ Anything that fails there is a bug — do not ship until it passes.
 ## Testing
 
 ```bash
-npm test                    # runs all eight suites below
+npm test                    # runs all nine suites below
 npm run test:rls            # PGlite: applies the real migrations, impersonates
                             # two users + anon, and asserts cross-user isolation,
                             # anon denial, and plaintext-rejection CHECKs
@@ -359,6 +420,10 @@ npm run test:analytics      # analytics from real records only (totals, daily
                             # buckets, channel/video tables), activity filters
                             # (type/channel/date/search) + pagination clamping,
                             # api.error events, no-sample-charts page checks
+npm run test:recovery       # stale-job recovery (configurable timeout, retry
+                            # limits, healthy claims never stolen), concurrent
+                            # claiming, cron endpoint auth (401/503/200),
+                            # retry exhaustion, emergency stop on the cron path
 ```
 
 The suites run against a real hosted project automatically when

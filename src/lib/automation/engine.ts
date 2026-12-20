@@ -13,6 +13,7 @@ import {
   listAiKeys,
   listChannels,
   markReplyPublished,
+  recoverStaleJobs,
   saveDraftReply,
   setAutomationAttempts,
   setCommentClassification,
@@ -78,6 +79,8 @@ export interface TickResult {
   outcomes: { type: AutomationJob["type"]; kind: JobOutcome["kind"]; note?: string }[];
   /** True when the tick stopped because it hit the budget. */
   truncated: boolean;
+  /** Stale-job recovery performed at the start of this tick (0/0 when clean). */
+  recovered: { recovered: number; failed: number };
 }
 
 const EMERGENCY_RETRY_MS = 120_000;
@@ -546,9 +549,16 @@ export async function runTick(
     enqueued: { syncs: 0, processes: 0 },
     outcomes: [],
     truncated: false,
+    recovered: { recovered: 0, failed: 0 },
   };
 
   const automation = await getAutomation(userId);
+
+  // Crash recovery first: jobs abandoned by a dead worker (stale `running`
+  // locks) become claimable again before we enqueue or drain anything.
+  // No-op — a single select — when nothing is stuck.
+  result.recovered = await recoverStaleJobs(userId);
+
   result.enqueued = await enqueueDue(userId, automation, opts.force === true);
 
   while (result.processed < budget) {
