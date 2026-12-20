@@ -1,8 +1,8 @@
 import { redirect } from "next/navigation";
 import { ChannelsClient } from "@/components/dashboard/channels-client";
 import { PageHeader } from "@/components/dashboard/page-header";
-import { getSessionUser } from "@/lib/auth/session";
-import { listChannels } from "@/lib/store/queries";
+import { getAuthUser } from "@/lib/auth/session";
+import { listChannels } from "@/lib/db/queries";
 import { getYouTubeConfig } from "@/lib/youtube/oauth";
 
 export const dynamic = "force-dynamic";
@@ -12,12 +12,12 @@ export default async function ChannelsPage({
 }: {
   searchParams: Promise<{ connected?: string; error?: string }>;
 }) {
-  const user = await getSessionUser();
+  const user = await getAuthUser();
   if (!user) redirect("/login");
 
   const params = await searchParams;
   const config = getYouTubeConfig();
-  const channels = listChannels(user.id);
+  const channels = await listChannels(user.id);
 
   return (
     <div className="anim-fade-in">

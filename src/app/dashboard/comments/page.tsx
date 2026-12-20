@@ -1,18 +1,18 @@
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { CommentsClient } from "@/components/dashboard/comments-client";
-import { getSessionUser } from "@/lib/auth/session";
-import { listAiKeys, listChannels, listComments } from "@/lib/store/queries";
+import { getAuthUser } from "@/lib/auth/session";
+import { listAiKeys, listChannels, listComments } from "@/lib/db/queries";
 
 export const dynamic = "force-dynamic";
 
 export default async function CommentsPage() {
-  const user = await getSessionUser();
+  const user = await getAuthUser();
   if (!user) redirect("/login");
 
-  const comments = listComments(user.id);
-  const channels = listChannels(user.id);
-  const hasKeys = listAiKeys(user.id).length > 0;
+  const comments = await listComments(user.id);
+  const channels = await listChannels(user.id);
+  const hasKeys = (await listAiKeys(user.id)).length > 0;
 
   return (
     <div className="anim-fade-in">

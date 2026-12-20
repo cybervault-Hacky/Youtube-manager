@@ -1,28 +1,53 @@
 import { NextResponse } from "next/server";
-import { recordActivity } from "@/lib/activity";
-import { verifyPassword } from "@/lib/auth/password";
-import { createSession } from "@/lib/auth/session";
+import { recordActivity } from "@/lib/db/activity";
+import { ensureProfile } from "@/lib/db/queries";
+import { createClient } from "@/lib/supabase/server";
+import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { fail, handleApiError, readJson } from "@/lib/api";
-import { findUserByEmail } from "@/lib/store/queries";
 import { validateLogin } from "@/lib/validation";
 
+/** POST /api/auth/login — Supabase Auth password sign-in. */
 export async function POST(req: Request): Promise<NextResponse> {
   try {
+    if (!isSupabaseConfigured()) {
+      return fail(
+        503,
+        "Supabase is not configured. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY in .env.local."
+      );
+    }
+
     const body = await readJson<{ email?: string; password?: string }>(req);
     const { ok: valid, errors } = validateLogin(body);
     if (!valid) return fail(400, "Please fix the highlighted fields.", errors);
 
-    const user = findUserByEmail(body.email!);
-    if (!user || !verifyPassword(body.password!, user.passwordHash)) {
+    const supabase = await createClient();
+    if (!supabase) return fail(503, "Supabase is not configured.");
+
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: body.email!.trim().toLowerCase(),
+      password: body.password!,
+    });
+
+    if (error || !data.session || !data.user) {
       return fail(401, "Incorrect email or password.", {
         password: "Incorrect email or password.",
       });
     }
 
-    await createSession(user.id);
-    await recordActivity(user.id, "account.login", "Signed in", user.email);
+    await ensureProfile({
+      id: data.user.id,
+      email: data.user.email ?? body.email!.trim().toLowerCase(),
+      name: (data.user.user_metadata?.name as string) ?? "",
+    });
+    await recordActivity(data.user.id, "account.login", "Signed in", data.user.email);
 
-    return NextResponse.json({ user: { id: user.id, name: user.name, email: user.email } });
+    return NextResponse.json({
+      user: {
+        id: data.user.id,
+        name: (data.user.user_metadata?.name as string) ?? "",
+        email: data.user.email,
+      },
+    });
   } catch (err) {
     return handleApiError(err);
   }

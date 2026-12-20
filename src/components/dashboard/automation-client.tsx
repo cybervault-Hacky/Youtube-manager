@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Label, Textarea } from "@/components/ui/field";
 import { ToggleRow } from "@/components/ui/switch";
 import { useToast } from "@/components/ui/toast";
-import type { AutomationSettings } from "@/lib/store/types";
+import type { AutomationSettings } from "@/lib/db/types";
 
 function parseWords(value: string): string[] {
   return value

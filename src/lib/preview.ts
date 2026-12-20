@@ -1,4 +1,4 @@
-import type { CommentRecord } from "@/lib/store/types";
+import type { CommentRecord } from "@/lib/db/types";
 
 /**
  * Clearly-labelled sample content used to preview the Comment Manager and

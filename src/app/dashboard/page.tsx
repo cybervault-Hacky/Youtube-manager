@@ -6,14 +6,14 @@ import { AreaChart, Donut } from "@/components/charts/charts";
 import { Avatar, Badge } from "@/components/ui/badge";
 import { PageHeader, SectionCard, StatCard } from "@/components/dashboard/page-header";
 import { EmptyState, Skeleton } from "@/components/ui/feedback";
-import { getSessionUser } from "@/lib/auth/session";
+import { getAuthUser } from "@/lib/auth/session";
 import {
   getAutomation,
   listActivity,
   listAiKeys,
   listChannels,
   listComments,
-} from "@/lib/store/queries";
+} from "@/lib/db/queries";
 import { formatNumber, timeAgo } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -39,14 +39,14 @@ function activitySeries(events: { createdAt: string }[]): Array<{ label: string;
 }
 
 export default async function OverviewPage() {
-  const user = await getSessionUser();
+  const user = await getAuthUser();
   if (!user) redirect("/login");
 
-  const channels = listChannels(user.id);
-  const comments = listComments(user.id);
-  const activity = listActivity(user.id, 300);
-  const automation = getAutomation(user.id);
-  const keys = listAiKeys(user.id);
+  const channels = await listChannels(user.id);
+  const comments = await listComments(user.id);
+  const activity = await listActivity(user.id, 300);
+  const automation = await getAutomation(user.id);
+  const keys = await listAiKeys(user.id);
 
   const repliesSent = comments.filter((c) => c.reply).length;
   const draftsGenerated = activity.filter((a) => a.type === "reply.generate").length;

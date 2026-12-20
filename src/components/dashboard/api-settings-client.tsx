@@ -12,7 +12,7 @@ import { Modal } from "@/components/ui/interactive";
 import { useToast } from "@/components/ui/toast";
 import { PROVIDERS } from "@/lib/ai/providers";
 import { cn, timeAgo } from "@/lib/utils";
-import type { AiKey, ProviderId } from "@/lib/store/types";
+import type { AiKey, ProviderId } from "@/lib/db/types";
 
 type SafeKey = Omit<AiKey, "encrypted">;
 

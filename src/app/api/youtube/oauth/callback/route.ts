@@ -1,15 +1,10 @@
 import { NextResponse } from "next/server";
-import { notify, recordActivity } from "@/lib/activity";
-import { getApiUser } from "@/lib/api";
-import { verifySignature } from "@/lib/auth/session";
-import { encrypt } from "@/lib/crypto";
-import { upsertOAuthChannel } from "@/lib/store/queries";
-import {
-  exchangeCode,
-  fetchMyChannels,
-  getYouTubeConfig,
-} from "@/lib/youtube/oauth";
 import { cookies } from "next/headers";
+import { notify, recordActivity } from "@/lib/db/activity";
+import { getAuthUser } from "@/lib/auth/session";
+import { verifySignature } from "@/lib/crypto";
+import { saveChannelTokens, upsertOAuthChannel } from "@/lib/db/queries";
+import { exchangeCode, fetchMyChannels, getYouTubeConfig } from "@/lib/youtube/oauth";
 
 function redirectTo(path: string, params: Record<string, string> = {}): NextResponse {
   const qs = new URLSearchParams(params).toString();
@@ -29,7 +24,7 @@ export async function GET(req: Request): Promise<NextResponse> {
   const storedState = jar.get("aym_oauth_state")?.value;
   jar.delete("aym_oauth_state");
 
-  const user = await getApiUser();
+  const user = await getAuthUser();
   if (!user) return redirectTo("/login");
 
   if (oauthError) {
@@ -66,16 +61,15 @@ export async function GET(req: Request): Promise<NextResponse> {
         title: ch.title,
         handle: ch.handle,
         subscribers: ch.subscribers,
-        accessToken: tokens.access_token,
-        refreshToken: tokens.refresh_token,
       });
-      if (tokens.access_token) {
-        const { updateDb } = await import("@/lib/store/db");
-        await updateDb((db) => {
-          const row = db.channels.find((c) => c.id === record.id);
-          if (!row) return;
-          row.accessTokenEnc = encrypt(tokens.access_token!);
-          if (tokens.refresh_token) row.refreshTokenEnc = encrypt(tokens.refresh_token);
+      if (record) {
+        // Tokens are AES-256-GCM encrypted by saveChannelTokens — never plaintext.
+        await saveChannelTokens(user.id, record.id, {
+          accessToken: tokens.access_token,
+          refreshToken: tokens.refresh_token,
+          expiresAt: tokens.expires_in
+            ? new Date(Date.now() + tokens.expires_in * 1000).toISOString()
+            : null,
         });
       }
     }
@@ -96,8 +90,6 @@ export async function GET(req: Request): Promise<NextResponse> {
     return redirectTo("/dashboard/channels", { connected: `${channels.length}` });
   } catch (err) {
     console.error("[oauth]", err);
-    return redirectTo("/dashboard/channels", {
-      error: "exchange_failed",
-    });
+    return redirectTo("/dashboard/channels", { error: "exchange_failed" });
   }
 }

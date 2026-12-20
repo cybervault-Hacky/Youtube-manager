@@ -1,13 +1,13 @@
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { PersonalityClient } from "@/components/dashboard/personality-client";
-import { getSessionUser } from "@/lib/auth/session";
-import { getPersonality, listAiKeys } from "@/lib/store/queries";
+import { getAuthUser } from "@/lib/auth/session";
+import { getPersonality, listAiKeys } from "@/lib/db/queries";
 
 export const dynamic = "force-dynamic";
 
 export default async function PersonalityPage() {
-  const user = await getSessionUser();
+  const user = await getAuthUser();
   if (!user) redirect("/login");
 
   return (
@@ -16,7 +16,7 @@ export default async function PersonalityPage() {
         title="AI Personality"
         description="Shape how your assistant writes. Every draft across every channel follows this profile."
       />
-      <PersonalityClient personality={getPersonality(user.id)} hasKeys={listAiKeys(user.id).length > 0} />
+      <PersonalityClient personality={await getPersonality(user.id)} hasKeys={(await listAiKeys(user.id)).length > 0} />
     </div>
   );
 }

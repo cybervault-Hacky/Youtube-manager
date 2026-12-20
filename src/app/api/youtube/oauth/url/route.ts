@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
-import { getApiUser } from "@/lib/api";
-import { sign } from "@/lib/auth/session";
-import { getYouTubeConfig } from "@/lib/youtube/oauth";
 import { cookies } from "next/headers";
+import { getAuthUser } from "@/lib/auth/session";
+import { sign } from "@/lib/crypto";
+import { getYouTubeConfig } from "@/lib/youtube/oauth";
 
-/** Returns the real Google authorization URL for the connect flow. */
+/** Returns the real Google authorization URL for the YouTube connect flow. */
 export async function GET(req: Request): Promise<NextResponse> {
-  const user = await getApiUser();
+  const user = await getAuthUser();
   if (!user) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
 
   const config = getYouTubeConfig();

@@ -9,7 +9,7 @@ import { EmptyState } from "@/components/ui/feedback";
 import { Segmented } from "@/components/ui/interactive";
 import { useToast } from "@/components/ui/toast";
 import { cn, formatDateTime, timeAgo } from "@/lib/utils";
-import type { AppNotification } from "@/lib/store/types";
+import type { AppNotification } from "@/lib/db/types";
 
 const TYPE_ICON: Record<AppNotification["type"], React.ReactNode> = {
   welcome: <Sparkles size={15} />,

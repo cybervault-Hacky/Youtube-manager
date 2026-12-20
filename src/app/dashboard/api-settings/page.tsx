@@ -1,16 +1,16 @@
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { ApiSettingsClient } from "@/components/dashboard/api-settings-client";
-import { getSessionUser } from "@/lib/auth/session";
-import { listAiKeys } from "@/lib/store/queries";
+import { getAuthUser } from "@/lib/auth/session";
+import { listAiKeys } from "@/lib/db/queries";
 
 export const dynamic = "force-dynamic";
 
 export default async function ApiSettingsPage() {
-  const user = await getSessionUser();
+  const user = await getAuthUser();
   if (!user) redirect("/login");
 
-  const keys = listAiKeys(user.id).map(({ encrypted: _e, ...safe }) => safe);
+  const keys = (await listAiKeys(user.id)).map(({ encrypted: _e, ...safe }) => safe);
 
   return (
     <div className="anim-fade-in">

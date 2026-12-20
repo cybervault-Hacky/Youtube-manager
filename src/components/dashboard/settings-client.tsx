@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Label, Select, Textarea } from "@/components/ui/field";
 import { ToggleRow } from "@/components/ui/switch";
 import { useToast } from "@/components/ui/toast";
-import type { NotificationPrefs } from "@/lib/store/types";
+import type { NotificationPrefs } from "@/lib/db/types";
 
 const TIMEZONES = [
   "UTC",

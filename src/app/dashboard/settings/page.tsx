@@ -1,12 +1,12 @@
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { SettingsClient } from "@/components/dashboard/settings-client";
-import { getSessionUser } from "@/lib/auth/session";
+import { getAuthUser } from "@/lib/auth/session";
 
 export const dynamic = "force-dynamic";
 
 export default async function SettingsPage() {
-  const user = await getSessionUser();
+  const user = await getAuthUser();
   if (!user) redirect("/login");
 
   return (

@@ -1,4 +1,4 @@
-import type { Personality, ProviderId } from "@/lib/store/types";
+import type { Personality, ProviderId } from "@/lib/db/types";
 
 export interface ProviderInfo {
   id: ProviderId;

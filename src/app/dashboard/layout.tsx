@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
-import { getSessionUser } from "@/lib/auth/session";
-import { listNotifications } from "@/lib/store/queries";
+import { getAuthUser } from "@/lib/auth/session";
+import { listNotifications } from "@/lib/db/queries";
 import { DashboardChrome } from "@/components/dashboard/chrome";
 
 export default async function DashboardLayout({
@@ -8,10 +8,10 @@ export default async function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const user = await getSessionUser();
+  const user = await getAuthUser();
   if (!user) redirect("/login");
 
-  const unread = listNotifications(user.id).filter((n) => !n.read).length;
+  const unread = (await listNotifications(user.id)).filter((n) => !n.read).length;
 
   return (
     <DashboardChrome

@@ -1,13 +1,13 @@
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { AutomationClient } from "@/components/dashboard/automation-client";
-import { getSessionUser } from "@/lib/auth/session";
-import { getAutomation, listAiKeys } from "@/lib/store/queries";
+import { getAuthUser } from "@/lib/auth/session";
+import { getAutomation, listAiKeys } from "@/lib/db/queries";
 
 export const dynamic = "force-dynamic";
 
 export default async function AutomationPage() {
-  const user = await getSessionUser();
+  const user = await getAuthUser();
   if (!user) redirect("/login");
 
   return (
@@ -17,8 +17,8 @@ export default async function AutomationPage() {
         description="Decide how much autonomy your assistant has. Review-before-send is the safe default."
       />
       <AutomationClient
-        automation={getAutomation(user.id)}
-        hasKeys={listAiKeys(user.id).length > 0}
+        automation={await getAutomation(user.id)}
+        hasKeys={(await listAiKeys(user.id)).length > 0}
       />
     </div>
   );

@@ -19,7 +19,7 @@ import { Input } from "@/components/ui/field";
 import { EmptyState } from "@/components/ui/feedback";
 import { Segmented } from "@/components/ui/interactive";
 import { cn, formatDateTime, timeAgo } from "@/lib/utils";
-import type { ActivityEvent } from "@/lib/store/types";
+import type { ActivityEvent } from "@/lib/db/types";
 
 type Filter = "all" | "account" | "channel" | "reply" | "settings" | "security";
 

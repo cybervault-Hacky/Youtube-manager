@@ -1,83 +1,62 @@
-import { createHash, createHmac, randomBytes } from "node:crypto";
-import { cookies } from "next/headers";
-import { readDb, updateDb } from "@/lib/store/db";
-import type { User } from "@/lib/store/types";
+import "server-only";
+import { NextResponse } from "next/server";
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { ensureProfile, getProfile } from "@/lib/db/queries";
+import type { User } from "@/lib/db/types";
 
-const COOKIE_NAME = "aym_session";
-const SESSION_DAYS = 7;
+/**
+ * Server-side authorization helpers built on Supabase Auth.
+ *
+ * `getUser()` validates the JWT against the Supabase Auth server (not just a
+ * decoded cookie), so these checks are safe to rely on for access control.
+ */
 
-function secret(): string {
-  return process.env.AUTH_SECRET || "dev-only-insecure-secret-set-AUTH_SECRET";
+export type { User };
+
+/** Returns the signed-in user's profile, or null. */
+export async function getAuthUser(): Promise<User | null> {
+  if (!isSupabaseConfigured()) return null;
+  const supabase = await createClient();
+  if (!supabase) return null;
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user || !user.email) return null;
+
+  const profile = await getProfile(user.id);
+  if (profile) return profile;
+  return ensureProfile({ id: user.id, email: user.email, name: (user.user_metadata?.name as string) ?? "" });
 }
 
-export function hashToken(token: string): string {
-  return createHash("sha256").update(`${token}:${secret()}`).digest("hex");
+/** Page guard: redirects to /login when there is no valid session. */
+export async function requirePageUser(): Promise<User> {
+  if (!isSupabaseConfigured()) redirect("/login?setup=1");
+  const user = await getAuthUser();
+  if (!user) redirect("/login");
+  return user;
 }
 
-/** Signs an opaque value with the app secret (used for OAuth state, etc.). */
-export function sign(value: string): string {
-  return createHmac("sha256", secret()).update(value).digest("base64url");
-}
-
-export function verifySignature(value: string, signature: string): boolean {
-  const expected = sign(value);
-  const a = Buffer.from(expected);
-  const b = Buffer.from(signature);
-  return a.length === b.length && timingSafeEqualBuffer(a, b);
-}
-
-function timingSafeEqualBuffer(a: Buffer, b: Buffer): boolean {
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
-  return diff === 0;
-}
-
-export async function createSession(userId: string): Promise<void> {
-  const token = randomBytes(32).toString("base64url");
-  const now = Date.now();
-  const expiresAt = new Date(now + SESSION_DAYS * 86_400_000).toISOString();
-  await updateDb((db) => {
-    db.sessions = db.sessions.filter(
-      (s) => new Date(s.expiresAt).getTime() > now && s.userId !== userId
+/** API guard: returns the user or a 401/503 response. */
+export async function requireApiUser(): Promise<User | NextResponse> {
+  if (!isSupabaseConfigured()) {
+    return NextResponse.json(
+      {
+        error:
+          "Supabase is not configured. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY.",
+      },
+      { status: 503 }
     );
-    db.sessions.push({
-      tokenHash: hashToken(token),
-      userId,
-      createdAt: new Date(now).toISOString(),
-      expiresAt,
-    });
-  });
-  const jar = await cookies();
-  jar.set(COOKIE_NAME, token, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: SESSION_DAYS * 86_400,
-  });
-}
-
-export async function getSessionUser(): Promise<User | null> {
-  const jar = await cookies();
-  const token = jar.get(COOKIE_NAME)?.value;
-  if (!token) return null;
-  const tokenHash = hashToken(token);
-  const db = readDb();
-  const session = db.sessions.find((s) => s.tokenHash === tokenHash);
-  if (!session) return null;
-  if (new Date(session.expiresAt).getTime() < Date.now()) return null;
-  const user = db.users.find((u) => u.id === session.userId);
-  return user ?? null;
-}
-
-export async function destroySession(): Promise<void> {
-  const jar = await cookies();
-  const token = jar.get(COOKIE_NAME)?.value;
-  if (token) {
-    const tokenHash = hashToken(token);
-    await updateDb((db) => {
-      db.sessions = db.sessions.filter((s) => s.tokenHash !== tokenHash);
-    });
   }
-  jar.delete(COOKIE_NAME);
+  const user = await getAuthUser();
+  if (!user) {
+    return NextResponse.json({ error: "You need to sign in to do that." }, { status: 401 });
+  }
+  return user;
+}
+
+export function isUser(value: User | NextResponse): value is User {
+  return !(value instanceof NextResponse);
 }

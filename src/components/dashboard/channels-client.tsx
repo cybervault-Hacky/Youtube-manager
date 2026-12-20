@@ -18,7 +18,7 @@ import { EmptyState } from "@/components/ui/feedback";
 import { Modal } from "@/components/ui/interactive";
 import { useToast } from "@/components/ui/toast";
 import { formatNumber } from "@/lib/utils";
-import type { Channel } from "@/lib/store/types";
+import type { Channel } from "@/lib/db/types";
 
 const ERROR_MESSAGES: Record<string, string> = {
   authorization_denied: "You declined the Google authorization. Nothing was connected.",

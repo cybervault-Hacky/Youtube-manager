@@ -1,14 +1,14 @@
 import { NextResponse } from "next/server";
-import { recordActivity } from "@/lib/activity";
+import { recordActivity } from "@/lib/db/activity";
 import { fail, handleApiError, isUser, readJson, requireApiUser } from "@/lib/api";
-import { createChannel, listChannels } from "@/lib/store/queries";
+import { createChannel, listChannels } from "@/lib/db/queries";
 import { validateChannel } from "@/lib/validation";
 
 export async function GET(): Promise<NextResponse> {
   try {
     const user = await requireApiUser();
     if (!isUser(user)) return user;
-    return NextResponse.json({ channels: listChannels(user.id) });
+    return NextResponse.json({ channels: await listChannels(user.id) });
   } catch (err) {
     return handleApiError(err);
   }
@@ -35,6 +35,7 @@ export async function POST(req: Request): Promise<NextResponse> {
       source: "manual",
       status: "pending",
     });
+    if (!channel) return fail(500, "Could not save the channel.");
 
     await recordActivity(
       user.id,

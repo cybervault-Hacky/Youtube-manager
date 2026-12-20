@@ -1,0 +1,41 @@
+# Supabase project configuration (https://supabase.com/docs/guides/cli)
+#
+# Local development:  supabase start && supabase db reset
+# Production:         supabase link --project-ref <ref> && supabase db push
+#
+# Google sign-in for the *application* is configured here (or in the hosted
+# dashboard under Authentication → Providers → Google). The client id/secret
+# belong to the Google OAuth client you register for this app's origin.
+
+project_id = "ai-youtube-manager"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+major_version = 15
+
+[auth]
+enabled = true
+site_url = "http://localhost:3000"
+additional_redirect_urls = [
+  "http://localhost:3000/auth/callback",
+  "http://localhost:3000/reset-password",
+]
+jwt_expiry = 3600
+enable_signup = true
+enable_confirmations = false
+
+[auth.email]
+enable_signup = true
+enable_confirmations = false
+
+[auth.external.google]
+enabled = true
+client_id = "env(SUPABASE_AUTH_GOOGLE_CLIENT_ID)"
+secret = "env(SUPABASE_AUTH_GOOGLE_SECRET)"

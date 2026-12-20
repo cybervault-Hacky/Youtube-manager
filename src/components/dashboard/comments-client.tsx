@@ -24,7 +24,7 @@ import { EmptyState } from "@/components/ui/feedback";
 import { Segmented } from "@/components/ui/interactive";
 import { useToast } from "@/components/ui/toast";
 import { cn, timeAgo } from "@/lib/utils";
-import type { Channel, CommentRecord } from "@/lib/store/types";
+import type { Channel, CommentRecord } from "@/lib/db/types";
 
 type StatusFilter = "all" | "new" | "replied" | "resolved";
 

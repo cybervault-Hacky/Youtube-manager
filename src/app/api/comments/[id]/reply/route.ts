@@ -1,16 +1,17 @@
 import { NextResponse } from "next/server";
-import { recordActivity } from "@/lib/activity";
+import { recordActivity } from "@/lib/db/activity";
 import { fail, handleApiError, isUser, readJson, requireApiUser } from "@/lib/api";
 import { AiProviderError, generateReply, PROVIDERS } from "@/lib/ai/providers";
 import { decrypt } from "@/lib/crypto";
 import {
   findChannel,
   findComment,
+  getChannelTokens,
   getPersonality,
   listAiKeys,
+  saveReply,
   touchAiKey,
-  updateComment,
-} from "@/lib/store/queries";
+} from "@/lib/db/queries";
 
 /**
  * POST /api/comments/[id]/reply
@@ -27,14 +28,14 @@ export async function POST(
     if (!isUser(user)) return user;
     const { id } = await ctx.params;
 
-    const comment = findComment(user.id, id);
+    const comment = await findComment(user.id, id);
     if (!comment) return fail(404, "Comment not found.");
 
     const body = await readJson<{ action?: string; text?: string; keyId?: string }>(req);
     const action = body.action ?? "generate";
 
     if (action === "generate") {
-      const keys = listAiKeys(user.id);
+      const keys = await listAiKeys(user.id);
       const key = body.keyId ? keys.find((k) => k.id === body.keyId) : keys[0];
       if (!key) {
         return fail(
@@ -49,11 +50,11 @@ export async function POST(
           provider: key.provider,
           apiKey: decrypt(key.encrypted),
           model: key.model,
-          personality: getPersonality(user.id),
+          personality: await getPersonality(user.id),
           comment: comment.text,
           videoTitle: comment.videoTitle,
         });
-        await touchAiKey(key.id);
+        await touchAiKey(user.id, key.id);
         await recordActivity(
           user.id,
           "reply.generate",
@@ -73,11 +74,11 @@ export async function POST(
       if (text.length > 2000) return fail(400, "Reply is too long (max 2000 characters).");
 
       // If this comment came from a live OAuth-connected channel, post it to YouTube.
-      if (comment.youtubeCommentId) {
-        const channel = findChannel(user.id, comment.channelId);
-        if (channel?.accessTokenEnc) {
+      if (comment.youtubeCommentId && comment.channelId) {
+        const tokens = await getChannelTokens(user.id, comment.channelId);
+        if (tokens?.accessToken) {
           try {
-            const token = decrypt(channel.accessTokenEnc);
+            const token = tokens.accessToken;
             const res = await fetch("https://www.googleapis.com/youtube/v3/comments", {
               method: "POST",
               headers: {
@@ -104,16 +105,12 @@ export async function POST(
         }
       }
 
-      const keys = listAiKeys(user.id);
-      const provider = keys[0]?.provider ?? "openai";
-      const updated = await updateComment(user.id, id, {
-        status: "replied",
-        reply: {
-          text,
-          provider,
-          model: keys[0]?.model ?? "manual",
-          createdAt: new Date().toISOString(),
-        },
+      const keys = await listAiKeys(user.id);
+      const provider = keys[0]?.provider ?? "manual";
+      const updated = await saveReply(user.id, id, {
+        text,
+        provider: provider === "openai" || provider === "anthropic" || provider === "google" ? provider : "manual",
+        model: keys[0]?.model ?? "manual",
       });
 
       await recordActivity(

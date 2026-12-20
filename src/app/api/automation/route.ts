@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { recordActivity } from "@/lib/activity";
+import { recordActivity } from "@/lib/db/activity";
 import { fail, handleApiError, isUser, readJson, requireApiUser } from "@/lib/api";
-import { getAutomation, saveAutomation } from "@/lib/store/queries";
-import type { AutomationSettings } from "@/lib/store/types";
+import { getAutomation, saveAutomation } from "@/lib/db/queries";
+import type { AutomationSettings } from "@/lib/db/types";
 
 function bool(v: unknown, fallback: boolean): boolean {
   return typeof v === "boolean" ? v : fallback;
@@ -30,7 +30,7 @@ export async function GET(): Promise<NextResponse> {
   try {
     const user = await requireApiUser();
     if (!isUser(user)) return user;
-    return NextResponse.json({ automation: getAutomation(user.id) });
+    return NextResponse.json({ automation: await getAutomation(user.id) });
   } catch (err) {
     return handleApiError(err);
   }
@@ -41,7 +41,7 @@ export async function PUT(req: Request): Promise<NextResponse> {
     const user = await requireApiUser();
     if (!isUser(user)) return user;
 
-    const current = getAutomation(user.id);
+    const current = await getAutomation(user.id);
     const body = await readJson<Partial<AutomationSettings>>(req);
 
     const updated: AutomationSettings = {

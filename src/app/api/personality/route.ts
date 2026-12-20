@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { recordActivity } from "@/lib/activity";
+import { recordActivity } from "@/lib/db/activity";
 import { fail, handleApiError, isUser, readJson, requireApiUser } from "@/lib/api";
-import { getPersonality, savePersonality } from "@/lib/store/queries";
-import type { Personality } from "@/lib/store/types";
+import { getPersonality, savePersonality } from "@/lib/db/queries";
+import type { Personality } from "@/lib/db/types";
 
 function clamp(n: unknown, fallback: number): number {
   const v = Number(n);
@@ -14,7 +14,7 @@ export async function GET(): Promise<NextResponse> {
   try {
     const user = await requireApiUser();
     if (!isUser(user)) return user;
-    return NextResponse.json({ personality: getPersonality(user.id) });
+    return NextResponse.json({ personality: await getPersonality(user.id) });
   } catch (err) {
     return handleApiError(err);
   }
@@ -25,7 +25,7 @@ export async function PUT(req: Request): Promise<NextResponse> {
     const user = await requireApiUser();
     if (!isUser(user)) return user;
 
-    const current = getPersonality(user.id);
+    const current = await getPersonality(user.id);
     const body = await readJson<Partial<Personality>>(req);
 
     const updated: Personality = {

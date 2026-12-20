@@ -3,14 +3,14 @@ import { AlertTriangle, Bot, CheckCircle2, Gauge, MessageSquare, Send, Zap } fro
 import { AreaChart, BarChart, Donut } from "@/components/charts/charts";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader, SectionCard, StatCard } from "@/components/dashboard/page-header";
-import { getSessionUser } from "@/lib/auth/session";
+import { getAuthUser } from "@/lib/auth/session";
 import {
   getAutomation,
   listActivity,
   listAiKeys,
   listChannels,
   listComments,
-} from "@/lib/store/queries";
+} from "@/lib/db/queries";
 import { SAMPLE_ENGAGEMENT } from "@/lib/preview";
 import { formatNumber } from "@/lib/utils";
 
@@ -36,14 +36,14 @@ function last14(events: { createdAt: string }[]): Array<{ label: string; value: 
 }
 
 export default async function AnalyticsPage() {
-  const user = await getSessionUser();
+  const user = await getAuthUser();
   if (!user) redirect("/login");
 
-  const comments = listComments(user.id);
-  const activity = listActivity(user.id, 500);
-  const channels = listChannels(user.id);
-  const automation = getAutomation(user.id);
-  const keys = listAiKeys(user.id);
+  const comments = await listComments(user.id);
+  const activity = await listActivity(user.id, 500);
+  const channels = await listChannels(user.id);
+  const automation = await getAutomation(user.id);
+  const keys = await listAiKeys(user.id);
 
   const repliesSent = comments.filter((c) => c.reply).length;
   const drafts = activity.filter((a) => a.type === "reply.generate").length;

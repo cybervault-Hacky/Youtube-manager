@@ -1,9 +1,36 @@
-import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from "node:crypto";
-import type { EncryptedBlob } from "@/lib/store/types";
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHmac,
+  randomBytes,
+  scryptSync,
+} from "node:crypto";
+import type { EncryptedBlob } from "@/lib/db/types";
+
+function secret(): string {
+  return (
+    process.env.SUPABASE_ENCRYPTION_KEY ||
+    process.env.AUTH_SECRET ||
+    "dev-only-insecure-secret-set-SUPABASE_ENCRYPTION_KEY"
+  );
+}
+
+/** Signs an opaque value with the app secret (YouTube OAuth state, etc.). */
+export function sign(value: string): string {
+  return createHmac("sha256", secret()).update(value).digest("base64url");
+}
+
+export function verifySignature(value: string, signature: string): boolean {
+  const expected = Buffer.from(sign(value));
+  const actual = Buffer.from(signature);
+  if (expected.length !== actual.length) return false;
+  let diff = 0;
+  for (let i = 0; i < expected.length; i++) diff |= expected[i] ^ actual[i];
+  return diff === 0;
+}
 
 function derivedKey(): Buffer {
-  const secret = process.env.AUTH_SECRET || "dev-only-insecure-secret-set-AUTH_SECRET";
-  return scryptSync(secret, "aym-field-encryption", 32);
+  return scryptSync(secret(), "aym-field-encryption", 32);
 }
 
 export function encrypt(plaintext: string): EncryptedBlob {

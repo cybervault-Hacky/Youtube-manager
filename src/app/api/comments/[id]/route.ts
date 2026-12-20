@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
-import { recordActivity } from "@/lib/activity";
+import { recordActivity } from "@/lib/db/activity";
 import { fail, handleApiError, isUser, readJson, requireApiUser } from "@/lib/api";
-import { findComment, updateComment } from "@/lib/store/queries";
+import { findComment, updateCommentStatus } from "@/lib/db/queries";
 
 export async function PATCH(
   req: Request,
@@ -12,7 +12,7 @@ export async function PATCH(
     if (!isUser(user)) return user;
     const { id } = await ctx.params;
 
-    const existing = findComment(user.id, id);
+    const existing = await findComment(user.id, id);
     if (!existing) return fail(404, "Comment not found.");
 
     const body = await readJson<{ status?: string }>(req);
@@ -20,9 +20,11 @@ export async function PATCH(
       return fail(400, "Invalid status.");
     }
 
-    const updated = await updateComment(user.id, id, {
-      status: body.status as "new" | "replied" | "resolved",
-    });
+    const updated = await updateCommentStatus(
+      user.id,
+      id,
+      body.status as "new" | "replied" | "resolved"
+    );
 
     if (body.status === "resolved") {
       await recordActivity(

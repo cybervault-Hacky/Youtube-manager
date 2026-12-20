@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
-import { ArrowRight, Check } from "lucide-react";
+import { useState } from "react";
+import { ArrowRight, Check, MailCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Field, Input, Label } from "@/components/ui/field";
+import { Field, Input } from "@/components/ui/field";
 import { validateRegister, type FieldErrors } from "@/lib/validation";
 import { cn } from "@/lib/utils";
 
@@ -20,7 +20,7 @@ function passwordStrength(pw: string): { score: number; label: string } {
   return { score, label: labels[Math.min(score, 5)] };
 }
 
-export function RegisterForm() {
+export function RegisterForm({ setupNotice }: { setupNotice: boolean }) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -30,8 +30,9 @@ export function RegisterForm() {
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [awaitingConfirm, setAwaitingConfirm] = useState(false);
 
-  const strength = useMemo(() => passwordStrength(password), [password]);
+  const strength = passwordStrength(password);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -61,6 +62,10 @@ export function RegisterForm() {
         setErrors(data.fields ?? {});
         return;
       }
+      if (data.needsEmailConfirmation) {
+        setAwaitingConfirm(true);
+        return;
+      }
       router.push("/dashboard");
       router.refresh();
     } catch {
@@ -68,6 +73,35 @@ export function RegisterForm() {
     } finally {
       setLoading(false);
     }
+  }
+
+  if (awaitingConfirm) {
+    return (
+      <div className="anim-fade-up text-center">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-ok-400/30 bg-ok-400/10 text-ok-400">
+          <MailCheck size={22} />
+        </div>
+        <h2 className="mt-4 text-xl font-semibold tracking-tight text-white">
+          Confirm your email
+        </h2>
+        <p className="mt-2 text-sm leading-relaxed text-zinc-500">
+          We sent a confirmation link to <span className="text-zinc-300">{email}</span>.
+          Open it to activate your account, then sign in.
+        </p>
+        <div className="mt-6 flex flex-col gap-2.5">
+          <Link href="/login" className="btn btn-primary h-11 no-underline">
+            Go to sign in
+          </Link>
+          <button
+            type="button"
+            className="btn btn-ghost h-9 text-sm"
+            onClick={() => setAwaitingConfirm(false)}
+          >
+            Use a different email
+          </button>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -79,6 +113,15 @@ export function RegisterForm() {
         Free forever on Starter — no credit card required.
       </p>
 
+      {setupNotice && (
+        <div className="mt-5 rounded-lg border border-warn-400/30 bg-warn-400/10 px-4 py-3 text-[13px] leading-relaxed text-warn-400">
+          Supabase isn&apos;t configured yet — set{" "}
+          <code className="font-mono text-[12px]">NEXT_PUBLIC_SUPABASE_URL</code> and{" "}
+          <code className="font-mono text-[12px]">NEXT_PUBLIC_SUPABASE_ANON_KEY</code> in{" "}
+          <code className="font-mono text-[12px]">.env.local</code>.
+        </div>
+      )}
+
       {formError && (
         <div
           role="alert"
@@ -88,7 +131,26 @@ export function RegisterForm() {
         </div>
       )}
 
-      <form onSubmit={submit} noValidate className="mt-6 space-y-4">
+      <a
+        href="/api/auth/google"
+        className="btn btn-secondary mt-6 h-11 w-full text-[15px] no-underline"
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden>
+          <path
+            fill="currentColor"
+            d="M21.35 11.1h-9.18v2.92h5.27c-.23 1.4-1.66 4.1-5.27 4.1-3.17 0-5.76-2.62-5.76-5.86s2.59-5.86 5.76-5.86c1.8 0 3.01.77 3.7 1.43l2.52-2.43C16.79 3.9 14.68 3 12.17 3 7.03 3 2.86 7.17 2.86 12.3s4.17 9.3 9.31 9.3c5.37 0 8.94-3.77 8.94-9.08 0-.61-.07-1.07-.16-1.42Z"
+          />
+        </svg>
+        Continue with Google
+      </a>
+
+      <div className="my-5 flex items-center gap-3">
+        <span className="h-px flex-1 bg-white/8" />
+        <span className="text-[11px] uppercase tracking-wider text-zinc-600">or</span>
+        <span className="h-px flex-1 bg-white/8" />
+      </div>
+
+      <form onSubmit={submit} noValidate className="space-y-4">
         <Field label="Full name" htmlFor="name" error={errors.name}>
           <Input
             id="name"

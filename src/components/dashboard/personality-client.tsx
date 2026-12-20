@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Label, Select, Textarea } from "@/components/ui/field";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
-import type { Personality } from "@/lib/store/types";
+import type { Personality } from "@/lib/db/types";
 
 const LANGUAGES = [
   "English",

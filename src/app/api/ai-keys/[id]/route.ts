@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
-import { recordActivity } from "@/lib/activity";
+import { recordActivity } from "@/lib/db/activity";
 import { fail, handleApiError, isUser, requireApiUser } from "@/lib/api";
-import { listAiKeys, removeAiKey } from "@/lib/store/queries";
+import { listAiKeys, removeAiKey } from "@/lib/db/queries";
 
 export async function DELETE(
   _req: Request,
@@ -12,7 +12,7 @@ export async function DELETE(
     if (!isUser(user)) return user;
     const { id } = await ctx.params;
 
-    const key = listAiKeys(user.id).find((k) => k.id === id);
+    const key = (await listAiKeys(user.id)).find((k) => k.id === id);
     if (!key) return fail(404, "API key not found.");
 
     await removeAiKey(user.id, id);

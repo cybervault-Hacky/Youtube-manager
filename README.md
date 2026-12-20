@@ -17,9 +17,10 @@ and use AI to manage YouTube comments.
 | Typography | Geist Sans / Geist Mono (self-hosted via `geist`)       |
 | Icons      | lucide-react                                            |
 | Charts     | Custom SVG charts (area, bar, donut) — no chart lib     |
-| Persistence| JSON document store behind a repository layer (dev)     |
-| Auth       | Signed httpOnly session cookies, scrypt password hashing |
-| Secrets    | AES-256-GCM field encryption for API keys/OAuth tokens  |
+| Database   | Supabase Postgres with Row Level Security (migrations in `supabase/migrations/`) |
+| Auth       | Supabase Auth — email/password, Google sign-in, PKCE password recovery |
+| Data layer | Async repository (`src/lib/db/queries.ts`) scoped to the caller's user id |
+| Secrets    | AES-256-GCM field encryption for API keys/OAuth tokens (ciphertext JSONB) |
 
 ## Getting started
 
@@ -35,18 +36,50 @@ clearly-labelled sample data).
 
 ### Environment variables (`.env.local`)
 
-| Variable                 | Purpose                                                        |
-| ------------------------ | -------------------------------------------------------------- |
-| `AUTH_SECRET`            | Signs sessions and encrypts stored keys — `openssl rand -hex 32` |
-| `SITE_URL`               | Public origin used to build the OAuth redirect URI             |
-| `YOUTUBE_CLIENT_ID`      | Google OAuth client id (enables one-click channel connect)     |
-| `YOUTUBE_CLIENT_SECRET`  | Google OAuth client secret                                     |
+| Variable                        | Purpose                                                         |
+| ------------------------------- | --------------------------------------------------------------- |
+| `NEXT_PUBLIC_SUPABASE_URL`      | Supabase project URL (Project Settings → API)                   |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase anon/public key — safe for the browser, RLS-guarded    |
+| `SUPABASE_SERVICE_ROLE_KEY`     | **Server only.** Bypasses RLS; used solely for account deletion |
+| `AUTH_SECRET`                   | Signs OAuth state + encrypts stored keys — `openssl rand -hex 32` |
+| `SUPABASE_ENCRYPTION_KEY`       | Optional, separate secret for credential encryption (falls back to `AUTH_SECRET`) |
+| `SITE_URL`                      | Public origin used to build OAuth redirect URIs                 |
+| `YOUTUBE_CLIENT_ID` / `_SECRET` | Google OAuth client for one-click channel connect (optional)    |
+| `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` / `GEMINI_API_KEY` | Optional provider defaults; dashboard keys win |
 
-**Google setup:** create credentials at
-[console.cloud.google.com/apis/credentials](https://console.cloud.google.com/apis/credentials),
-add scope `youtube.readonly` + `youtube.force-ssl`, and register the redirect URI
-`{SITE_URL}/api/youtube/oauth/callback`. Until these are set, the Channels page shows
-exact setup instructions instead of a dead button.
+> **Security rules baked into this codebase:** the service-role key is only ever read in
+> `src/lib/supabase/admin.ts` (which imports `server-only`), no `NEXT_PUBLIC_*` secret
+> exists, API credentials are stored AES-256-GCM-encrypted (DB CHECK constraints reject
+> plaintext shapes), and every query is additionally scoped by `user_id` on top of RLS.
+
+### Supabase project setup (one time)
+
+1. Create a project at [supabase.com](https://supabase.com).
+2. Apply the migrations — either:
+   - `supabase link --project-ref <ref> && supabase db push`, or
+   - paste each file in `supabase/migrations/*.sql` into the SQL editor (in order).
+   They create `profiles`, `youtube_channels`, `oauth_tokens`, `ai_providers`,
+   `ai_personalities`, `comments`, `generated_replies`, `automation_rules`,
+   `activity_logs`, `notifications` — all with RLS enabled and per-user policies, plus a
+   trigger that creates each user's `profiles` row on sign-up.
+3. Copy `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and
+   `SUPABASE_SERVICE_ROLE_KEY` into `.env.local`.
+4. **Email sign-ups:** Authentication → Providers → Email is on by default. For local
+   development, disable "Confirm email" so new accounts get an immediate session.
+5. **Google sign-in:** Authentication → Providers → Google — create OAuth credentials in
+   [Google Cloud Console](https://console.cloud.google.com/apis/credentials), set the
+   redirect URI `https://<project>.supabase.co/auth/v1/callback`, paste client id/secret
+   into Supabase. Then add `http://localhost:3000/auth/callback` and
+   `http://localhost:3000/reset-password` under Authentication → URL Configuration.
+   (For `supabase start` local dev, wire `SUPABASE_AUTH_GOOGLE_CLIENT_ID/SECRET` as
+   described in `supabase/config.toml`.) No Google credentials live in this codebase —
+   the login page's Google button simply redirects through Supabase's `/authorize`.
+6. **YouTube connect (optional):** Google OAuth client with redirect
+   `{SITE_URL}/api/youtube/oauth/callback` → set `YOUTUBE_CLIENT_ID`/`_SECRET`.
+
+Until Supabase is configured, the app stays browsable but login/register/forgot-password
+show an explicit setup banner and every protected route redirects to `/login?setup=1` —
+never a silent failure or mock session.
 
 ## Feature map
 
@@ -68,9 +101,10 @@ exact setup instructions instead of a dead button.
 | Notifications        | In-app inbox with mark-read and deep links                          |
 | Account Settings     | Profile, password change, notification prefs, account deletion      |
 
-**API routes** (`src/app/api/**`) — auth, channels, comments (+ AI reply generation and
-YouTube posting), AI keys, personality, automation, activity, notifications, account,
-YouTube OAuth URL/callback.
+**API routes** (`src/app/api/**`) — Supabase auth (register, login, logout, demo,
+Google OAuth start, password reset), channels, comments (+ AI reply generation and
+YouTube posting), AI keys, personality, automation, activity, notifications, account
+(profile/password/deletion), YouTube OAuth URL/callback.
 
 ## Honest-by-design behaviour
 
@@ -98,22 +132,53 @@ src/
 │   ├── auth/               # login & register forms
 │   └── dashboard/          # chrome (sidebar/topbar) + page components
 └── lib/
-    ├── store/              # db.ts (store) + queries.ts (repository API)
-    ├── auth/               # session cookies, scrypt password hashing
+    ├── supabase/           # config, server/browser/admin clients
+    ├── db/                 # types + async repository (queries.ts) + activity
+    ├── auth/               # getAuthUser / requirePageUser / requireApiUser
     ├── ai/providers.ts     # OpenAI / Anthropic / Gemini client
     ├── youtube/oauth.ts    # Google OAuth 2.0 + YouTube Data API
-    ├── crypto.ts           # AES-256-GCM field encryption
+    ├── crypto.ts           # AES-256-GCM encryption + OAuth state signing
     └── preview.ts          # labelled sample content
-prisma/schema.prisma        # ready-to-use schema for Postgres migration
+src/proxy.ts                # Next 16 middleware: session refresh + route guard
+supabase/migrations/*.sql   # schema + RLS policies (the source of truth)
 ```
 
-## Moving to a real database
+## Security model
 
-All data access flows through `src/lib/store/queries.ts`. To switch to Postgres:
+- **RLS everywhere.** Every table has row policies of the form
+  `auth.uid() = user_id`; the app *also* filters by `user_id` in
+  `src/lib/db/queries.ts` (defence in depth). Anonymous connections get no rows.
+- **Session validation.** `getAuthUser()` calls Supabase `auth.getUser()`, which
+  verifies the JWT with the Auth server — a tampered cookie yields no user. Page
+  guards redirect to `/login`; API routes answer 401. `src/proxy.ts` additionally
+  refreshes expired sessions and blocks `/dashboard` without one.
+- **No plaintext secrets.** API keys and OAuth tokens are AES-256-GCM encrypted
+  before insert; `CHECK` constraints (`iv/tag/data` shape) make plaintext writes
+  fail at the database. The service-role key exists only server-side.
+- **Validated input.** All API routes validate payloads (`src/lib/validation.ts`)
+  and respond 400 with field-level errors.
+- **Account deletion** requires typing `DELETE` + your email, then removes data
+  and calls the GoTrue admin API (`auth/v1/admin/users/{id}`) with the
+  service-role key.
 
-1. `npm i prisma @prisma/client && npx prisma init`
-2. Use `prisma/schema.prisma` (already included, field-for-field parity).
-3. Re-implement `queries.ts` against Prisma — no feature code changes.
+## Testing
+
+```bash
+npm test                    # runs both suites below
+npm run test:rls            # PGlite: applies the real migrations, impersonates
+                            # two users + anon, and asserts cross-user isolation,
+                            # anon denial, and plaintext-rejection CHECKs
+npm run test:auth           # boots a local GoTrue/PostgREST-compatible stub and
+                            # the real app: register, login, logout, session
+                            # persistence, password reset, Google callback, and
+                            # two-user API data isolation
+```
+
+The suites run against a real hosted project automatically when
+`NEXT_PUBLIC_SUPABASE_URL`/`NEXT_PUBLIC_SUPABASE_ANON_KEY` point at one
+(`RUN_LIVE_SUPABASE=1`); otherwise they use the local stub. **No mock
+authentication exists in `src/`** — the stub lives in `tests/` and only stands
+in for Supabase's own servers.
 
 ## Scripts
 
@@ -122,6 +187,7 @@ npm run dev        # development server
 npm run build      # production build (type-checks)
 npm run start      # serve the production build
 npm run typecheck  # tsc --noEmit
+npm test           # test suites (RLS + auth flow)
 ```
 
 ## License

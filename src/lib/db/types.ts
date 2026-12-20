@@ -7,22 +7,16 @@ export interface NotificationPrefs {
   productUpdates: boolean;
 }
 
+/** Authenticated user + their profile row. */
 export interface User {
   id: string;
   email: string;
   name: string;
-  passwordHash: string;
-  timezone: string;
   bio: string;
-  createdAt: string;
+  timezone: string;
+  avatarHue: number;
   notificationPrefs: NotificationPrefs;
-}
-
-export interface Session {
-  tokenHash: string;
-  userId: string;
   createdAt: string;
-  expiresAt: string;
 }
 
 export interface Channel {
@@ -30,14 +24,12 @@ export interface Channel {
   userId: string;
   title: string;
   handle: string;
-  youtubeId?: string;
+  youtubeId?: string | null;
   subscribers: number;
   source: "oauth" | "manual";
   status: "connected" | "pending";
   connectedAt: string;
   avatarHue: number;
-  accessTokenEnc?: EncryptedBlob;
-  refreshTokenEnc?: EncryptedBlob;
 }
 
 export interface EncryptedBlob {
@@ -55,21 +47,20 @@ export interface AiKey {
   encrypted: EncryptedBlob;
   masked: string;
   createdAt: string;
-  lastUsedAt?: string;
+  lastUsedAt?: string | null;
 }
 
 export interface CommentReply {
   text: string;
-  provider: ProviderId;
+  provider: ProviderId | "manual";
   model: string;
   createdAt: string;
-  draft?: boolean;
 }
 
 export interface CommentRecord {
   id: string;
   userId: string;
-  channelId: string;
+  channelId: string | null;
   author: string;
   authorHandle: string;
   avatarHue: number;
@@ -80,7 +71,7 @@ export interface CommentRecord {
   status: "new" | "replied" | "resolved";
   sentiment: "positive" | "neutral" | "negative" | "question";
   preview: boolean;
-  youtubeCommentId?: string;
+  youtubeCommentId?: string | null;
   reply?: CommentReply;
 }
 
@@ -105,7 +96,7 @@ export interface ActivityEvent {
   userId: string;
   type: ActivityType;
   title: string;
-  detail?: string;
+  detail?: string | null;
   createdAt: string;
 }
 
@@ -115,7 +106,7 @@ export interface AppNotification {
   type: "welcome" | "info" | "success" | "warning";
   title: string;
   body: string;
-  href?: string;
+  href?: string | null;
   read: boolean;
   createdAt: string;
 }
@@ -145,17 +136,4 @@ export interface AutomationSettings {
   blockedWords: string[];
   keywords: string[];
   updatedAt: string;
-}
-
-export interface DbShape {
-  version: number;
-  users: User[];
-  sessions: Session[];
-  channels: Channel[];
-  aiKeys: AiKey[];
-  comments: CommentRecord[];
-  activity: ActivityEvent[];
-  notifications: AppNotification[];
-  personalities: Record<string, Personality>;
-  automations: Record<string, AutomationSettings>;
 }
