@@ -1,14 +1,13 @@
 import { NextResponse } from "next/server";
 import { recordActivity } from "@/lib/db/activity";
 import { fail, handleApiError, isUser, readJson, requireApiUser } from "@/lib/api";
-import { AiProviderError, generateReply, PROVIDERS } from "@/lib/ai/providers";
-import { decrypt } from "@/lib/crypto";
+import { AiProviderError, buildSystemPrompt, PROVIDERS } from "@/lib/ai/providers";
+import { aiGenerateForUser, statusForAiError } from "@/lib/ai/service";
 import {
   findComment,
   getPersonality,
   listAiKeys,
   saveReply,
-  touchAiKey,
 } from "@/lib/db/queries";
 import { postYouTubeReply } from "@/lib/youtube/oauth";
 import { getFreshAccessToken, YouTubeAuthError } from "@/lib/youtube/tokens";
@@ -46,24 +45,28 @@ export async function POST(
       }
 
       try {
-        const draft = await generateReply({
-          provider: key.provider,
-          apiKey: decrypt(key.encrypted),
-          model: key.model,
-          personality: await getPersonality(user.id),
-          comment: comment.text,
-          videoTitle: comment.videoTitle,
+        const personality = await getPersonality(user.id);
+        const { text, key: usedKey } = await aiGenerateForUser({
+          userId: user.id,
+          keyId: key.id,
+          system: buildSystemPrompt(personality),
+          user: `Video: ${comment.videoTitle ?? "recent upload"}\nViewer comment: "${comment.text}"`,
         });
-        await touchAiKey(user.id, key.id);
         await recordActivity(
           user.id,
           "reply.generate",
           "AI reply drafted",
-          `${PROVIDERS[key.provider].label} · ${comment.author}`
+          `${PROVIDERS[usedKey.provider].label} · ${comment.author}`
         );
-        return NextResponse.json({ text: draft, provider: key.provider, model: key.model });
+        return NextResponse.json({
+          text,
+          provider: usedKey.provider,
+          model: usedKey.model,
+        });
       } catch (err) {
-        if (err instanceof AiProviderError) return fail(502, err.message);
+        if (err instanceof AiProviderError) {
+          return fail(statusForAiError(err.kind), err.message);
+        }
         throw err;
       }
     }

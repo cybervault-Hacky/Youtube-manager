@@ -38,6 +38,11 @@ export async function POST(req: Request): Promise<NextResponse> {
     const rawKey = body.apiKey!.trim();
     const label = (body.label || "").trim() || `${info.label} key`;
     const model = (body.model || "").trim() || info.defaultModel;
+    if (!info.models.includes(model)) {
+      return fail(400, "Please fix the highlighted fields.", {
+        model: `Choose one of the supported ${info.label} models.`,
+      });
+    }
 
     // Credentials are encrypted before they ever touch the database.
     const saved = await addAiKey({

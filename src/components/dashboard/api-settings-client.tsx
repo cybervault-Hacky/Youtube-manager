@@ -3,7 +3,17 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { ExternalLink, KeyRound, Plus, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
+import {
+  ExternalLink,
+  KeyRound,
+  Pencil,
+  Plus,
+  RefreshCw,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+  PlugZap,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Label, Select } from "@/components/ui/field";
@@ -22,6 +32,12 @@ const CONSOLE_URLS: Record<ProviderId, { label: string; url: string }> = {
   google: { label: "aistudio.google.com/apikey", url: "https://aistudio.google.com/apikey" },
 };
 
+function StatusBadge({ k }: { k: SafeKey }) {
+  if (k.status === "ok") return <Badge tone="green" dot>Connected</Badge>;
+  if (k.status === "error") return <Badge tone="red" dot>Failed</Badge>;
+  return <Badge tone="neutral">Not tested</Badge>;
+}
+
 export function ApiSettingsClient({ keys }: { keys: SafeKey[] }) {
   const router = useRouter();
   const toast = useToast();
@@ -34,6 +50,15 @@ export function ApiSettingsClient({ keys }: { keys: SafeKey[] }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [testingId, setTestingId] = useState<string | null>(null);
+
+  // Change-key flow
+  const [editKey, setEditKey] = useState<SafeKey | null>(null);
+  const [editApiKey, setEditApiKey] = useState("");
+  const [editModel, setEditModel] = useState("");
+  const [editLabel, setEditLabel] = useState("");
+  const [editErrors, setEditErrors] = useState<Record<string, string>>({});
+  const [savingEdit, setSavingEdit] = useState(false);
 
   function chooseProvider(p: ProviderId) {
     setProvider(p);
@@ -72,6 +97,72 @@ export function ApiSettingsClient({ keys }: { keys: SafeKey[] }) {
     }
   }
 
+  /** Server-side connection test — result is safe text, never the key. */
+  async function test(key: SafeKey) {
+    setTestingId(key.id);
+    try {
+      const res = await fetch(`/api/ai-keys/${key.id}/test`, { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(data.error ?? "Could not run the connection test.");
+        return;
+      }
+      if (data.ok) toast.success(data.message ?? "Connection successful.");
+      else toast.error(data.message ?? "Connection test failed.");
+      router.refresh();
+    } catch {
+      toast.error("Network error — please try again.");
+    } finally {
+      setTestingId(null);
+    }
+  }
+
+  function openEdit(key: SafeKey) {
+    setEditKey(key);
+    setEditApiKey("");
+    setEditModel(key.model);
+    setEditLabel(key.label);
+    setEditErrors({});
+  }
+
+  async function saveEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editKey) return;
+    const nextErrors: Record<string, string> = {};
+    if (editApiKey && editApiKey.trim().length < 12)
+      nextErrors.apiKey = "That key looks too short.";
+    if (!editApiKey && editModel === editKey.model && editLabel === editKey.label) {
+      nextErrors.apiKey = "Enter a new key, or change the model/label.";
+    }
+    setEditErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
+
+    setSavingEdit(true);
+    try {
+      const body: Record<string, string> = { model: editModel, label: editLabel.trim() };
+      if (editApiKey.trim()) body.apiKey = editApiKey.trim();
+      const res = await fetch(`/api/ai-keys/${editKey.id}`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setEditErrors(data.fields ?? {});
+        toast.error(data.error ?? "Could not update the key.");
+        return;
+      }
+      toast.success(editApiKey.trim() ? "Key updated and encrypted." : "Key settings updated.");
+      setEditKey(null);
+      setEditApiKey("");
+      router.refresh();
+    } catch {
+      toast.error("Network error — please try again.");
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
   async function remove(key: SafeKey) {
     try {
       const res = await fetch(`/api/ai-keys/${key.id}`, { method: "DELETE" });
@@ -100,9 +191,9 @@ export function ApiSettingsClient({ keys }: { keys: SafeKey[] }) {
             Keys are encrypted at rest with AES-256-GCM
           </h3>
           <p className="mt-1 text-[13px] leading-relaxed text-zinc-500">
-            Stored encrypted in your workspace database, decrypted only in-memory when a
-            draft is generated, and masked everywhere they are displayed. Prompts go
-            directly from our server to your chosen provider.
+            Stored encrypted in your workspace database, decrypted only in-memory on our
+            server when a draft is generated or tested, and masked everywhere they are
+            displayed. Keys never appear in URLs, logs or browser JavaScript.
           </p>
         </div>
         <Button onClick={() => setOpen(true)} className="shrink-0">
@@ -120,9 +211,12 @@ export function ApiSettingsClient({ keys }: { keys: SafeKey[] }) {
                 <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-accent-400">
                   <KeyRound size={17} />
                 </div>
-                <Badge tone={key.provider === "openai" ? "green" : key.provider === "anthropic" ? "purple" : "blue"}>
-                  {PROVIDERS[key.provider].label}
-                </Badge>
+                <div className="flex flex-wrap items-center justify-end gap-1.5">
+                  <Badge tone={key.provider === "openai" ? "green" : key.provider === "anthropic" ? "purple" : "blue"}>
+                    {PROVIDERS[key.provider].label}
+                  </Badge>
+                  <StatusBadge k={key} />
+                </div>
               </div>
               <h4 className="mt-3.5 truncate text-[15px] font-semibold text-zinc-100">
                 {key.label}
@@ -130,7 +224,7 @@ export function ApiSettingsClient({ keys }: { keys: SafeKey[] }) {
               <p className="mt-1 font-mono text-[12.5px] text-zinc-500">{key.masked}</p>
               <div className="mt-3 space-y-1.5 border-t border-white/8 pt-3 text-[12px] text-zinc-600">
                 <p className="flex justify-between gap-3">
-                  <span>Default model</span>
+                  <span>Model</span>
                   <span className="truncate font-mono text-zinc-400">{key.model}</span>
                 </p>
                 <p className="flex justify-between gap-3">
@@ -141,8 +235,41 @@ export function ApiSettingsClient({ keys }: { keys: SafeKey[] }) {
                   <span>Last used</span>
                   <span>{key.lastUsedAt ? timeAgo(key.lastUsedAt) : "never"}</span>
                 </p>
+                <p className="flex justify-between gap-3">
+                  <span>Connection</span>
+                  <span className="text-right text-zinc-400">
+                    {key.lastTestAt ? timeAgo(key.lastTestAt) : "never tested"}
+                  </span>
+                </p>
               </div>
-              <div className="mt-4">
+
+              {key.status === "error" && key.lastError && (
+                <p className="mt-2.5 rounded-lg border border-accent-500/25 bg-accent-500/8 px-3 py-2 text-[12px] leading-relaxed text-accent-300">
+                  {key.lastError}
+                </p>
+              )}
+              {key.status === "ok" && (
+                <p className="mt-2.5 rounded-lg border border-ok-400/25 bg-ok-400/8 px-3 py-2 text-[12px] text-ok-400">
+                  Connection verified with {PROVIDERS[key.provider].label}.
+                </p>
+              )}
+
+              <div className="mt-4 grid grid-cols-2 gap-2">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => test(key)}
+                  loading={testingId === key.id}
+                >
+                  {testingId !== key.id && <PlugZap size={14} />}
+                  Test
+                </Button>
+                <Button size="sm" variant="secondary" onClick={() => openEdit(key)}>
+                  <Pencil size={14} />
+                  Change
+                </Button>
+              </div>
+              <div className="mt-2">
                 {deletingId === key.id ? (
                   <div className="flex gap-2">
                     <Button variant="danger" size="sm" className="flex-1" onClick={() => remove(key)}>
@@ -171,7 +298,7 @@ export function ApiSettingsClient({ keys }: { keys: SafeKey[] }) {
         <EmptyState
           icon={<Sparkles size={22} />}
           title="No AI keys yet"
-          description="Add one key to start generating reply drafts. You can add several and switch between them."
+          description="Add one key to start generating reply drafts. Save it, run a connection test, and pick your model."
           action={
             <Button size="sm" onClick={() => setOpen(true)}>
               <Plus size={14} />
@@ -224,7 +351,7 @@ export function ApiSettingsClient({ keys }: { keys: SafeKey[] }) {
         open={open}
         onClose={() => setOpen(false)}
         title="Add an AI API key"
-        description="The key is encrypted immediately and only decrypted in-memory during generation."
+        description="The key is encrypted immediately and only decrypted in-memory during generation or testing."
       >
         <form onSubmit={add} className="space-y-4">
           <div>
@@ -248,7 +375,7 @@ export function ApiSettingsClient({ keys }: { keys: SafeKey[] }) {
             </div>
           </div>
 
-          <Field label="Model" htmlFor="k-model" hint="Used when generating drafts">
+          <Field label="Model" htmlFor="k-model" hint="Supported models for the selected provider">
             <Select
               id="k-model"
               value={model}
@@ -284,10 +411,11 @@ export function ApiSettingsClient({ keys }: { keys: SafeKey[] }) {
               className="font-mono"
             />
           </Field>
+          {errors.model && <p className="field-error">{errors.model}</p>}
 
           <div className="flex items-start gap-2.5 rounded-lg border border-white/8 bg-black/30 p-3 text-[12px] leading-relaxed text-zinc-500">
             <ShieldCheck size={14} className="mt-0.5 shrink-0 text-ok-400" />
-            Stored AES-256-GCM encrypted · masked after saving · deletable at any time
+            Stored AES-256-GCM encrypted · masked after saving · testable before first use · deletable at any time
           </div>
 
           <div className="flex justify-end gap-2.5">
@@ -300,6 +428,80 @@ export function ApiSettingsClient({ keys }: { keys: SafeKey[] }) {
             </Button>
           </div>
         </form>
+      </Modal>
+
+      {/* Change key modal */}
+      <Modal
+        open={editKey !== null}
+        onClose={() => setEditKey(null)}
+        title="Change key"
+        description={
+          editKey
+            ? `${PROVIDERS[editKey.provider].label} · ${editKey.masked} — paste a new secret to rotate it, or just switch the model.`
+            : ""
+        }
+      >
+        {editKey && (
+          <form onSubmit={saveEdit} className="space-y-4">
+            <Field label="Model" htmlFor="e-model" hint="Supported models for this provider">
+              <Select
+                id="e-model"
+                value={editModel}
+                onChange={(e) => setEditModel(e.target.value)}
+              >
+                {PROVIDERS[editKey.provider].models.map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            {editErrors.model && <p className="field-error">{editErrors.model}</p>}
+
+            <Field label="Label" htmlFor="e-label" error={editErrors.label}>
+              <Input
+                id="e-label"
+                value={editLabel}
+                onChange={(e) => setEditLabel(e.target.value)}
+                maxLength={60}
+              />
+            </Field>
+
+            <Field
+              label="New API key"
+              htmlFor="e-key"
+              hint="Leave blank to keep the current key"
+              error={editErrors.apiKey}
+            >
+              <Input
+                id="e-key"
+                type="password"
+                autoComplete="off"
+                spellCheck={false}
+                placeholder={PROVIDERS[editKey.provider].keyHint}
+                value={editApiKey}
+                onChange={(e) => setEditApiKey(e.target.value)}
+                className="font-mono"
+              />
+            </Field>
+
+            <div className="flex items-start gap-2.5 rounded-lg border border-white/8 bg-black/30 p-3 text-[12px] leading-relaxed text-zinc-500">
+              <RefreshCw size={14} className="mt-0.5 shrink-0 text-accent-400" />
+              Rotating the secret re-encrypts immediately and resets the connection status to
+              “Not tested”.
+            </div>
+
+            <div className="flex justify-end gap-2.5">
+              <Button type="button" variant="secondary" onClick={() => setEditKey(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" loading={savingEdit}>
+                {!savingEdit && <KeyRound size={15} />}
+                Save changes
+              </Button>
+            </div>
+          </form>
+        )}
       </Modal>
     </div>
   );

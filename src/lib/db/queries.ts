@@ -103,6 +103,9 @@ interface AiKeyRow {
   model: string;
   credential_enc: EncryptedBlob;
   masked: string;
+  status: "untested" | "ok" | "error";
+  last_test_at: string | null;
+  last_error: string | null;
   created_at: string;
   last_used_at: string | null;
 }
@@ -664,6 +667,9 @@ function mapAiKey(row: AiKeyRow): AiKey {
     model: row.model,
     encrypted: row.credential_enc,
     masked: row.masked,
+    status: row.status ?? "untested",
+    lastTestAt: row.last_test_at,
+    lastError: row.last_error,
     createdAt: row.created_at,
     lastUsedAt: row.last_used_at,
   };
@@ -700,6 +706,59 @@ export async function addAiKey(key: {
       masked: key.masked,
     })
     .select("*")
+    .maybeSingle();
+  if (error) throw mapError(error);
+  return data ? mapAiKey(data as AiKeyRow) : null;
+}
+
+/**
+ * Updates a stored key's mutable fields. Passing a new `credential` re-encrypts
+ * and resets the connection status (the old secret is replaced atomically).
+ */
+export async function updateAiKey(
+  userId: string,
+  keyId: string,
+  patch: {
+    label?: string;
+    model?: string;
+    credential?: { encrypted: EncryptedBlob; masked: string };
+    status?: "untested" | "ok" | "error";
+    lastTestAt?: string | null;
+    lastError?: string | null;
+  }
+): Promise<AiKey | null> {
+  const supabase = await db();
+  const row: Record<string, unknown> = {};
+  if (patch.label !== undefined) row.label = patch.label;
+  if (patch.model !== undefined) row.model = patch.model;
+  if (patch.credential) {
+    row.credential_enc = patch.credential.encrypted;
+    row.masked = patch.credential.masked;
+  }
+  if (patch.status !== undefined) row.status = patch.status;
+  if (patch.lastTestAt !== undefined) row.last_test_at = patch.lastTestAt;
+  if (patch.lastError !== undefined) row.last_error = patch.lastError;
+
+  if (Object.keys(row).length === 0) return findAiKey(userId, keyId);
+
+  const { data, error } = await supabase
+    .from("ai_providers")
+    .update(row)
+    .eq("user_id", userId)
+    .eq("id", keyId)
+    .select("*")
+    .maybeSingle();
+  if (error) throw mapError(error);
+  return data ? mapAiKey(data as AiKeyRow) : null;
+}
+
+export async function findAiKey(userId: string, keyId: string): Promise<AiKey | null> {
+  const supabase = await db();
+  const { data, error } = await supabase
+    .from("ai_providers")
+    .select("*")
+    .eq("user_id", userId)
+    .eq("id", keyId)
     .maybeSingle();
   if (error) throw mapError(error);
   return data ? mapAiKey(data as AiKeyRow) : null;

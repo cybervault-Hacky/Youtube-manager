@@ -42,6 +42,8 @@ export interface EncryptedBlob {
   data: string;
 }
 
+export type AiKeyStatus = "untested" | "ok" | "error";
+
 export interface AiKey {
   id: string;
   userId: string;
@@ -50,6 +52,10 @@ export interface AiKey {
   model: string;
   encrypted: EncryptedBlob;
   masked: string;
+  /** Result of the server-side connection test (never key material). */
+  status: AiKeyStatus;
+  lastTestAt?: string | null;
+  lastError?: string | null;
   createdAt: string;
   lastUsedAt?: string | null;
 }
@@ -88,7 +94,9 @@ export type ActivityType =
   | "channel.add"
   | "channel.remove"
   | "ai_key.add"
+  | "ai_key.update"
   | "ai_key.remove"
+  | "ai_key.test"
   | "personality.update"
   | "automation.update"
   | "reply.generate"
