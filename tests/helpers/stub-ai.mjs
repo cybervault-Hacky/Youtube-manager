@@ -47,6 +47,56 @@ function classifyKey(key) {
   return "valid";
 }
 
+/** All prompt text from an OpenAI / Gemini / Anthropic chat request. */
+function promptParts(body) {
+  const system = typeof body?.system === "string" ? body.system : "";
+  let user = "";
+  if (Array.isArray(body?.messages)) {
+    const last = body.messages[body.messages.length - 1];
+    user =
+      typeof last?.content === "string"
+        ? last.content
+        : JSON.stringify(last?.content ?? "");
+  } else if (Array.isArray(body?.contents)) {
+    const last = body.contents[body.contents.length - 1];
+    user = (last?.parts ?? []).map((part) => part?.text ?? "").join(" ");
+  } else if (Array.isArray(body?.messages) === false && body?.messages) {
+    user = "";
+  }
+  // OpenAI-style: first message carries the system prompt as a role.
+  if (!system && Array.isArray(body?.messages)) {
+    const sysMsg = body.messages.find((m) => m?.role === "system");
+    if (typeof sysMsg?.content === "string") {
+      return { system: sysMsg.content, user };
+    }
+  }
+  return { system, user };
+}
+
+/**
+ * Test-only classifier: when the app asks for comment classification
+ * (marked by the system prompt), answer with the matching label based on
+ * the COMMENT TEXT ONLY (the system prompt names all seven categories and
+ * must not influence the verdict) so end-to-end assertions are deterministic.
+ */
+function classificationFor(parts) {
+  if (!parts.system.includes("YouTube comment moderator")) return null;
+  const text = parts.user;
+  if (text.includes("?")) return "question";
+  if (/buy|spam|followers|cheap/i.test(text)) return "spam";
+  if (/waste|terrible|awful|hate|worst/i.test(text)) return "negative";
+  if (/amazing|insane|keep up|great|love/i.test(text)) return "positive";
+  return "unclear";
+}
+
+function successContent(provider, body) {
+  const cls = classificationFor(promptParts(body));
+  if (cls) return JSON.stringify({ classification: cls });
+  if (provider === "openai") return "stub-openai-draft";
+  if (provider === "google") return "stub-gemini-draft";
+  return "stub-anthropic-draft";
+}
+
 function writeError(res, provider, key) {
   if (key === "invalid") {
     if (provider === "google") {
@@ -108,7 +158,12 @@ export function createStubAI() {
         if (writeError(res, "openai", verdict)) return;
         return json(res, 200, {
           id: "chatcmpl-stub",
-          choices: [{ message: { role: "assistant", content: "stub-openai-draft" }, finish_reason: "stop" }],
+          choices: [
+            {
+              message: { role: "assistant", content: successContent("openai", body) },
+              finish_reason: "stop",
+            },
+          ],
           usage: { prompt_tokens: 5, completion_tokens: 2, total_tokens: 7 },
         });
       }
@@ -140,7 +195,12 @@ export function createStubAI() {
         });
         if (writeError(res, "google", verdict)) return;
         return json(res, 200, {
-          candidates: [{ content: { parts: [{ text: "stub-gemini-draft" }], role: "model" }, finishReason: "STOP" }],
+          candidates: [
+            {
+              content: { parts: [{ text: successContent("google", body) }], role: "model" },
+              finishReason: "STOP",
+            },
+          ],
           usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 2 },
         });
       }
@@ -163,7 +223,7 @@ export function createStubAI() {
           id: "msg_stub",
           type: "message",
           role: "assistant",
-          content: [{ type: "text", text: "stub-anthropic-draft" }],
+          content: [{ type: "text", text: successContent("anthropic", body) }],
           stop_reason: "end_turn",
         });
       }

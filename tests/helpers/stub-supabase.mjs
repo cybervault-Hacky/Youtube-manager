@@ -127,28 +127,81 @@ export function createStubSupabase({ autoconfirm = true } = {}) {
   function parseFilters(searchParams) {
     const filters = [];
     for (const [key, raw] of searchParams.entries()) {
-      if (["select", "order", "limit", "offset", "apikey"].includes(key)) continue;
-      const m = /^(eq|neq|is|in)\.(.*)$/.exec(raw);
+      if (["select", "order", "limit", "offset", "apikey", "or"].includes(key)) continue;
+      const m = /^(eq|neq|is|in|gte|lte)\.(.*)$/.exec(raw);
       if (m) filters.push({ col: key, op: m[1], value: m[2] });
     }
     return filters;
   }
 
-  function matches(row, filters) {
-    return filters.every(({ col, op, value }) => {
-      const actual = row[col];
-      if (op === "eq") return String(actual) === value;
-      if (op === "neq") return String(actual) !== value;
-      if (op === "is") return value === "null" ? actual == null : String(actual) === value;
-      if (op === "in") {
-        const list = value
-          .replace(/^\(|\)$/g, "")
-          .split(",")
-          .map((v) => v.replace(/^"|"$/g, ""));
-        return list.includes(String(actual));
+  /** PostgREST `or=(col.op.val,col.op.val,…)` — app sanitizes values (no commas/parens). */
+  function parseOrFilters(searchParams) {
+    let raw = searchParams.get("or");
+    if (!raw) return null;
+    raw = raw.trim();
+    if (raw.startsWith("(") && raw.endsWith(")")) raw = raw.slice(1, -1);
+    const filters = [];
+    for (const part of raw.split(",")) {
+      const i1 = part.indexOf(".");
+      const i2 = i1 >= 0 ? part.indexOf(".", i1 + 1) : -1;
+      if (i1 < 0 || i2 < 0) continue;
+      filters.push({ col: part.slice(0, i1), op: part.slice(i1 + 1, i2), value: part.slice(i2 + 1) });
+    }
+    return filters.length > 0 ? filters : null;
+  }
+
+  const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+  /** SQL LIKE/ILIKE → RegExp (supports %, _ and backslash escapes). */
+  function likeToRegExp(pattern, caseInsensitive) {
+    let out = "";
+    for (let i = 0; i < pattern.length; i++) {
+      const c = pattern[i];
+      if (c === "\\" && i + 1 < pattern.length) {
+        out += escapeRe(pattern[++i]);
+      } else if (c === "%") {
+        out += ".*";
+      } else if (c === "_") {
+        out += ".";
+      } else {
+        out += escapeRe(c);
       }
-      return true;
-    });
+    }
+    return new RegExp(`^${out}$`, caseInsensitive ? "i" : "");
+  }
+
+  function matchOne(row, { col, op, value }) {
+    const actual = row[col];
+    if (op === "eq") return String(actual) === value;
+    if (op === "neq") return String(actual) !== value;
+    if (op === "is") return value === "null" ? actual == null : String(actual) === value;
+    if (op === "in") {
+      const list = value
+        .replace(/^\(|\)$/g, "")
+        .split(",")
+        .map((v) => v.replace(/^"|"$/g, ""));
+      return list.includes(String(actual));
+    }
+    if (op === "gte" || op === "lte") {
+      const na = Number(actual);
+      const nb = Number(value);
+      const numeric = Number.isFinite(na) && Number.isFinite(nb) && String(actual).trim() !== "";
+      const av = numeric ? na : String(actual ?? "");
+      const bv = numeric ? nb : String(value);
+      return op === "gte" ? av >= bv : av <= bv;
+    }
+    if (op === "ilike" || op === "like") {
+      if (actual == null) return false;
+      return likeToRegExp(value, op === "ilike").test(String(actual));
+    }
+    return true;
+  }
+
+  function matches(row, filters, orFilters) {
+    const base = filters.every((f) => matchOne(row, f));
+    if (!base) return false;
+    if (orFilters) return orFilters.some((f) => matchOne(row, f));
+    return true;
   }
 
   function applyOrder(rows, orderParam) {
@@ -181,11 +234,30 @@ export function createStubSupabase({ autoconfirm = true } = {}) {
     const rows = table(tableId);
     const filters = parseFilters(searchParams);
 
-    if (req.method === "GET") {
-      let out = rows.filter((r) => matches(r, filters));
+    if (req.method === "GET" || req.method === "HEAD") {
+      const orFilters = parseOrFilters(searchParams);
+      let out = rows.filter((r) => matches(r, filters, orFilters));
       out = applyOrder(out, searchParams.get("order"));
-      const limit = searchParams.get("limit");
-      if (limit) out = out.slice(0, Number(limit));
+
+      const total = out.length;
+      const offset = Number(searchParams.get("offset") || 0);
+      const limitParam = searchParams.get("limit");
+      const start = Number.isFinite(offset) && offset > 0 ? offset : 0;
+      const end = limitParam ? Math.min(total, start + Number(limitParam)) : total;
+      out = out.slice(start, end);
+
+      // count=exact → content-range header (what postgrest-js parses).
+      if ((req.headers.prefer || "").includes("count=exact")) {
+        const range =
+          out.length === 0 ? `*/${total}` : `${start}-${start + out.length - 1}/${total}`;
+        res.setHeader("content-range", range);
+      }
+
+      if (req.method === "HEAD") {
+        res.writeHead(200, {});
+        res.end();
+        return;
+      }
       if (wantsSingle(req)) {
         if (out.length === 1) return json(res, 200, out[0]);
         return json(res, 406, {

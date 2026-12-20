@@ -65,6 +65,82 @@ const CHANNELS = [
   },
 ];
 
+/* Uploads playlists per channel (comment sync fixtures). */
+const CHANNEL_UPLOADS = {
+  UC_alpha_111111111111111111111: {
+    playlistId: "UU_alpha_111111111111111111111",
+    videos: [
+      { id: "vid_alpha_1", title: "I Built an AI Agent in 24 Hours", publishedAt: "2026-12-15T10:00:00Z" },
+      { id: "vid_alpha_2", title: "My Full Studio Setup for 2026", publishedAt: "2026-12-10T09:00:00Z" },
+    ],
+  },
+  // Bravo has no uploads playlist → app reports "nothing to sync" honestly.
+};
+
+/* Comment threads per video. `replies` is the full list; commentThreads.list
+ * embeds only the first one (like Google truncates), forcing the app to fetch
+ * the rest via comments.list?parentId= — exercising reply retrieval. */
+const THREADS = {
+  vid_alpha_1: [
+    {
+      id: "yt_c_question",
+      author: "Curious Casey",
+      handle: "@curiouscasey",
+      text: "What mic are you using in this video? The audio is crystal clear.",
+      likes: 12,
+      publishedAt: "2026-12-16T08:00:00Z",
+      replies: [
+        { id: "yt_r_1a", author: "Alpha Experiments", text: "It's the Shure SM7B — link in the description!", likes: 3, publishedAt: "2026-12-16T09:00:00Z" },
+      ],
+    },
+    {
+      id: "yt_c_positive",
+      author: "Huge Fan",
+      handle: "@hugefan",
+      text: "This editing style is insane, keep up the amazing work!",
+      likes: 40,
+      publishedAt: "2026-12-16T10:00:00Z",
+      replies: [],
+    },
+    {
+      id: "yt_c_spam",
+      author: "Spammy Sam",
+      handle: "@spammysam",
+      text: "BUY CHEAP FOLLOWERS AT spam.example NOW!!!",
+      likes: 0,
+      publishedAt: "2026-12-16T11:00:00Z",
+      replies: [
+        { id: "yt_r_s1", author: "Alpha Experiments", text: "Reported.", likes: 5, publishedAt: "2026-12-16T12:00:00Z" },
+        { id: "yt_r_s2", author: "Real Viewer", text: "Obvious spam lol", likes: 1, publishedAt: "2026-12-16T12:30:00Z" },
+        { id: "yt_r_s3", author: "Another Viewer", text: "Scam alert", likes: 0, publishedAt: "2026-12-16T13:00:00Z" },
+        { id: "yt_r_s4", author: "Mod", text: "User banned", likes: 2, publishedAt: "2026-12-16T14:00:00Z" },
+      ],
+    },
+  ],
+  vid_alpha_2: [
+    {
+      id: "yt_c_negative",
+      author: "Grumpy Greg",
+      handle: "@grumpygreg",
+      text: "This was a waste of time, the audio was terrible honestly.",
+      likes: 7,
+      publishedAt: "2026-12-11T18:00:00Z",
+      replies: [],
+    },
+  ],
+};
+
+function mapCommentSnippet(c) {
+  return {
+    authorDisplayName: c.author,
+    authorChannelId: { value: `UC_${c.author.replace(/[^a-zA-Z0-9]/g, "").slice(0, 20)}` },
+    textDisplay: c.text,
+    textOriginal: c.text,
+    likeCount: c.likes,
+    publishedAt: c.publishedAt,
+  };
+}
+
 export function createStubGoogle() {
   const codes = new Map(); // auth code -> { clientId, redirectUri, codeChallenge? }
   const refreshTokens = new Map(); // refresh -> { clientId }
@@ -74,6 +150,9 @@ export function createStubGoogle() {
   let failChannels = false; // force channels.list failure
   let expireAccess = false; // next token issue gets tiny expiry / existing ones invalid
   let requireRefresh = false; // access tokens are rejected until refreshed
+  let quotaExceeded = false; // every Data API GET answers 403 quotaExceeded
+  let commentsDisabled = false; // commentThreads.list answers 403 commentDisabled
+  const requests = []; // log of { path, query } for assertions
 
   function issueTokens(clientId, withRefresh) {
     const access = `yt_at_${crypto.randomBytes(12).toString("hex")}`;
@@ -154,20 +233,119 @@ export function createStubGoogle() {
         return json(res, 200, {});
       }
 
-      /* ── YouTube Data API ── */
-      if (path === "/youtube/v3/channels") {
+      /* ── YouTube Data API (GET reads) ── */
+      if (req.method === "GET" && path.startsWith("/youtube/v3/")) {
         const auth = req.headers.authorization || "";
         const access = auth.startsWith("Bearer ") ? auth.slice(7) : "";
         if (!accessTokens.has(access)) {
           return json(res, 401, { error: { code: 401, message: "Invalid credentials" } });
         }
-        if (failChannels) {
-          return json(res, 500, { error: { code: 500, message: "Backend error" } });
+        if (requireRefresh) {
+          return json(res, 401, { error: { code: 401, message: "Expired" } });
         }
-        if (url.searchParams.get("mine") !== "true") {
-          return json(res, 400, { error: { code: 400, message: "mine=true required" } });
+        requests.push({ path, query: Object.fromEntries(url.searchParams) });
+
+        const resource = path.slice("/youtube/v3/".length);
+
+        if (quotaExceeded) {
+          return json(res, 403, {
+            error: {
+              code: 403,
+              message: "The request cannot be completed because you have exceeded your quota.",
+              errors: [{ reason: "quotaExceeded", message: "quotaExceeded" }],
+            },
+          });
         }
-        return json(res, 200, { kind: "youtube#channelListResponse", items: CHANNELS });
+
+        if (resource === "channels") {
+          if (failChannels) {
+            return json(res, 500, { error: { code: 500, message: "Backend error" } });
+          }
+          const idParam = url.searchParams.get("id");
+          if (idParam) {
+            // channels.list?id=…&part=contentDetails (sync path)
+            const uploads = CHANNEL_UPLOADS[idParam];
+            return json(res, 200, {
+              kind: "youtube#channelListResponse",
+              items: uploads
+                ? [
+                    {
+                      id: idParam,
+                      contentDetails: { uploadsPlaylistId: uploads.playlistId },
+                    },
+                  ]
+                : [],
+            });
+          }
+          if (url.searchParams.get("mine") !== "true") {
+            return json(res, 400, { error: { code: 400, message: "mine=true or id required" } });
+          }
+          return json(res, 200, { kind: "youtube#channelListResponse", items: CHANNELS });
+        }
+
+        if (resource === "playlistItems") {
+          const playlistId = url.searchParams.get("playlistId") ?? "";
+          const uploads = Object.values(CHANNEL_UPLOADS).find((u) => u.playlistId === playlistId);
+          const max = Number(url.searchParams.get("maxResults") ?? 5);
+          const items = (uploads?.videos ?? []).slice(0, max).map((v) => ({
+            snippet: {
+              title: v.title,
+              resourceId: { videoId: v.id },
+              publishedAt: v.publishedAt,
+            },
+            contentDetails: { videoId: v.id, videoPublishedAt: v.publishedAt },
+          }));
+          return json(res, 200, { kind: "youtube#playlistItemListResponse", items });
+        }
+
+        if (resource === "commentThreads") {
+          if (commentsDisabled) {
+            return json(res, 403, {
+              error: {
+                code: 403,
+                message: "The video comments are disabled.",
+                errors: [{ reason: "commentsDisabled", message: "commentsDisabled" }],
+              },
+            });
+          }
+          const videoId = url.searchParams.get("videoId") ?? "";
+          const threads = (THREADS[videoId] ?? []).map((thread) => ({
+            id: thread.id,
+            snippet: {
+              totalReplyCount: thread.replies.length,
+              topLevelComment: {
+                id: thread.id,
+                snippet: mapCommentSnippet(thread),
+              },
+            },
+            replies:
+              thread.replies.length > 0
+                ? {
+                    comments: thread.replies.slice(0, 1).map((r) => ({
+                      id: r.id,
+                      snippet: { ...mapCommentSnippet(r), parentId: thread.id },
+                    })),
+                  }
+                : undefined,
+          }));
+          return json(res, 200, {
+            kind: "youtube#commentThreadListResponse",
+            items: threads,
+          });
+        }
+
+        if (resource === "comments") {
+          // comments.list?parentId=… — full reply thread (single page).
+          const parentId = url.searchParams.get("parentId") ?? "";
+          const thread = Object.values(THREADS)
+            .flat()
+            .find((th) => th.id === parentId);
+          const items = (thread?.replies ?? []).map((r) => ({
+            id: r.id,
+            snippet: { ...mapCommentSnippet(r), parentId: thread.id },
+          }));
+          return json(res, 200, { kind: "youtube#commentListResponse", items });
+        }
       }
 
       if (req.method === "POST" && path === "/youtube/v3/comments") {
@@ -230,6 +408,19 @@ export function createStubGoogle() {
       set expireAccess(v) {
         expireAccess = v;
       },
+      get quotaExceeded() {
+        return quotaExceeded;
+      },
+      set quotaExceeded(v) {
+        quotaExceeded = v;
+      },
+      get commentsDisabled() {
+        return commentsDisabled;
+      },
+      set commentsDisabled(v) {
+        commentsDisabled = v;
+      },
+      requests,
     },
     /** Test hook: pre-seed an authorization code as Google would after consent. */
     issueAuthCode({ clientId, redirectUri, codeChallenge }) {

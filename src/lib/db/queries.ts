@@ -10,11 +10,15 @@ import type {
   AppNotification,
   AutomationSettings,
   Channel,
+  CommentClassification,
   CommentRecord,
   CommentReply,
+  CommentStatus,
   EncryptedBlob,
+  ExistingReply,
   Personality,
   ProviderId,
+  ReplyStatus,
   User,
 } from "@/lib/db/types";
 
@@ -83,6 +87,13 @@ interface CommentRow {
   preview: boolean;
   youtube_comment_id: string | null;
   created_at: string;
+  video_id: string | null;
+  author_channel_id: string | null;
+  published_at: string | null;
+  classification: CommentClassification | null;
+  classified_at: string | null;
+  existing_replies: ExistingReply[];
+  synced_at: string | null;
 }
 
 interface ReplyRow {
@@ -92,7 +103,11 @@ interface ReplyRow {
   provider: ProviderId | "manual";
   model: string;
   text: string;
+  status: ReplyStatus;
+  published_reply_id: string | null;
+  sent: boolean;
   created_at: string;
+  updated_at: string;
 }
 
 interface AiKeyRow {
@@ -513,6 +528,12 @@ function mapComment(row: CommentRow, reply?: CommentReply): CommentRecord {
     sentiment: row.sentiment,
     preview: row.preview,
     youtubeCommentId: row.youtube_comment_id,
+    videoId: row.video_id ?? null,
+    publishedAt: row.published_at ?? null,
+    classification: row.classification ?? null,
+    classifiedAt: row.classified_at ?? null,
+    existingReplies: Array.isArray(row.existing_replies) ? row.existing_replies : [],
+    syncedAt: row.synced_at ?? null,
     reply,
   };
 }
@@ -542,6 +563,8 @@ async function attachReplies(userId: string, comments: CommentRecord[]): Promise
         provider: row.provider,
         model: row.model,
         createdAt: row.created_at,
+        status: row.status ?? "draft",
+        publishedReplyId: row.published_reply_id ?? null,
       },
     };
   });
@@ -600,7 +623,7 @@ export async function findComment(
 export async function updateCommentStatus(
   userId: string,
   commentId: string,
-  status: CommentRecord["status"]
+  status: CommentStatus
 ): Promise<CommentRecord | null> {
   const supabase = await db();
   const { data, error } = await supabase
@@ -619,7 +642,13 @@ export async function updateCommentStatus(
 export async function saveReply(
   userId: string,
   commentId: string,
-  reply: { text: string; provider: ProviderId | "manual"; model: string }
+  reply: {
+    text: string;
+    provider: ProviderId | "manual";
+    model: string;
+    /** Set when our reply was posted to YouTube (its comment id). */
+    publishedReplyId?: string | null;
+  }
 ): Promise<CommentRecord | null> {
   const supabase = await db();
 
@@ -631,6 +660,8 @@ export async function saveReply(
       provider: reply.provider,
       model: reply.model,
       text: reply.text,
+      status: "published",
+      published_reply_id: reply.publishedReplyId ?? null,
       sent: true,
     })
     .select("*")
@@ -653,7 +684,373 @@ export async function saveReply(
     provider: row.provider,
     model: row.model,
     createdAt: row.created_at,
+    status: row.status,
+    publishedReplyId: row.published_reply_id,
   });
+}
+
+/* ── Comment sync (YouTube Data API → Supabase) ─────────────────────────── */
+
+export interface SyncedCommentInput {
+  youtubeCommentId: string;
+  channelId: string;
+  videoId: string | null;
+  videoTitle: string;
+  author: string;
+  authorHandle: string;
+  authorChannelId: string | null;
+  avatarHue: number;
+  text: string;
+  likes: number;
+  publishedAt: string | null;
+  existingReplies: ExistingReply[];
+}
+
+/**
+ * Inserts new YouTube comments and refreshes the mutable fields of ones we
+ * already stored — workflow state (status, classification, replies) is never
+ * touched by a re-sync, and `youtube_comment_id` uniqueness makes sync
+ * idempotent ("already processed" detection).
+ */
+export async function upsertSyncedComments(
+  userId: string,
+  inputs: SyncedCommentInput[]
+): Promise<{ inserted: number; updated: number; repliesFetched: number }> {
+  if (inputs.length === 0) return { inserted: 0, updated: 0, repliesFetched: 0 };
+  const supabase = await db();
+
+  const ytIds = inputs.map((i) => i.youtubeCommentId);
+  const { data: existingRows, error: selectError } = await supabase
+    .from("comments")
+    .select("id, youtube_comment_id")
+    .eq("user_id", userId)
+    .in("youtube_comment_id", ytIds);
+  if (selectError) throw mapError(selectError);
+
+  const existingById = new Map<string, string>(
+    ((existingRows ?? []) as { id: string; youtube_comment_id: string }[]).map((r) => [
+      r.youtube_comment_id,
+      r.id,
+    ])
+  );
+
+  const now = new Date().toISOString();
+  const toInsert: Record<string, unknown>[] = [];
+  const toUpdate: { id: string; row: Record<string, unknown> }[] = [];
+  let repliesFetched = 0;
+
+  for (const input of inputs) {
+    repliesFetched += input.existingReplies.length;
+    const common = {
+      channel_id: input.channelId,
+      video_id: input.videoId,
+      video_title: input.videoTitle,
+      author: input.author,
+      author_handle: input.authorHandle,
+      author_channel_id: input.authorChannelId,
+      avatar_hue: input.avatarHue,
+      text: input.text,
+      likes: input.likes,
+      published_at: input.publishedAt,
+      existing_replies: input.existingReplies,
+      synced_at: now,
+    };
+    const rowId = existingById.get(input.youtubeCommentId);
+    if (rowId) {
+      toUpdate.push({ id: rowId, row: common });
+    } else {
+      toInsert.push({
+        ...common,
+        user_id: userId,
+        youtube_comment_id: input.youtubeCommentId,
+        status: "new",
+        preview: false,
+      });
+    }
+  }
+
+  let inserted = 0;
+  if (toInsert.length > 0) {
+    const { data, error } = await supabase.from("comments").insert(toInsert).select("id");
+    if (error) throw mapError(error);
+    inserted = (data ?? []).length;
+  }
+
+  for (const update of toUpdate) {
+    const { error } = await supabase
+      .from("comments")
+      .update(update.row)
+      .eq("user_id", userId)
+      .eq("id", update.id);
+    if (error) throw mapError(error);
+  }
+
+  return { inserted, updated: toUpdate.length, repliesFetched };
+}
+
+/** Persists the AI classification for one comment. */
+export async function setCommentClassification(
+  userId: string,
+  commentId: string,
+  classification: CommentClassification
+): Promise<CommentRecord | null> {
+  const supabase = await db();
+  const { data, error } = await supabase
+    .from("comments")
+    .update({ classification, classified_at: new Date().toISOString() })
+    .eq("user_id", userId)
+    .eq("id", commentId)
+    .select("*")
+    .maybeSingle();
+  if (error) throw mapError(error);
+  if (!data) return null;
+  const [withReply] = await attachReplies(userId, [mapComment(data as CommentRow)]);
+  return withReply ?? null;
+}
+
+/* ── Reply approval workflow (draft → approved → published) ─────────────── */
+
+/** Latest reply row for a comment (any status) — the "active" reply. */
+async function findActiveReplyRow(
+  userId: string,
+  commentId: string
+): Promise<ReplyRow | null> {
+  const supabase = await db();
+  const { data, error } = await supabase
+    .from("generated_replies")
+    .select("*")
+    .eq("user_id", userId)
+    .eq("comment_id", commentId)
+    .order("created_at", { ascending: true });
+  if (error) throw mapError(error);
+  const rows = (data ?? []) as ReplyRow[];
+  return rows.length > 0 ? rows[rows.length - 1] : null;
+}
+
+/**
+ * Saves (or replaces) the working draft for a comment. A rejected draft is
+ * revived; a published reply is never overwritten (callers guard with 409).
+ */
+export async function saveDraftReply(
+  userId: string,
+  commentId: string,
+  reply: { text: string; provider: ProviderId | "manual"; model: string }
+): Promise<CommentRecord | null> {
+  const supabase = await db();
+  const active = await findActiveReplyRow(userId, commentId);
+
+  if (active && active.status !== "published") {
+    const { error } = await supabase
+      .from("generated_replies")
+      .update({
+        text: reply.text,
+        provider: reply.provider,
+        model: reply.model,
+        status: "draft",
+      })
+      .eq("user_id", userId)
+      .eq("id", active.id);
+    if (error) throw mapError(error);
+  } else if (!active) {
+    const { error } = await supabase.from("generated_replies").insert({
+      user_id: userId,
+      comment_id: commentId,
+      provider: reply.provider,
+      model: reply.model,
+      text: reply.text,
+      status: "draft",
+      sent: false,
+    });
+    if (error) throw mapError(error);
+  }
+
+  return findComment(userId, commentId);
+}
+
+/** Edits the working draft's text (draft/approved only). */
+export async function updateReplyDraftText(
+  userId: string,
+  commentId: string,
+  text: string
+): Promise<CommentRecord | null> {
+  const active = await findActiveReplyRow(userId, commentId);
+  if (!active || active.status === "published" || active.status === "rejected") {
+    return null;
+  }
+  const supabase = await db();
+  const { error } = await supabase
+    .from("generated_replies")
+    .update({ text })
+    .eq("user_id", userId)
+    .eq("id", active.id);
+  if (error) throw mapError(error);
+  return findComment(userId, commentId);
+}
+
+/** Moves the active reply through approved / rejected. Returns null if there is nothing to move. */
+export async function setReplyWorkflowStatus(
+  userId: string,
+  commentId: string,
+  status: "approved" | "rejected"
+): Promise<CommentRecord | null> {
+  const active = await findActiveReplyRow(userId, commentId);
+  if (!active || active.status === "published") return null;
+  const supabase = await db();
+  const { error } = await supabase
+    .from("generated_replies")
+    .update({ status })
+    .eq("user_id", userId)
+    .eq("id", active.id);
+  if (error) throw mapError(error);
+  return findComment(userId, commentId);
+}
+
+/**
+ * Marks the active reply as published and the comment as replied.
+ * Guarded by a partial unique index — a comment can only be published once.
+ */
+export async function markReplyPublished(
+  userId: string,
+  commentId: string,
+  publishedReplyId: string | null
+): Promise<CommentRecord | null> {
+  const active = await findActiveReplyRow(userId, commentId);
+  if (!active) return null;
+  const supabase = await db();
+
+  const { error: replyError } = await supabase
+    .from("generated_replies")
+    .update({
+      status: "published",
+      published_reply_id: publishedReplyId,
+      sent: true,
+    })
+    .eq("user_id", userId)
+    .eq("id", active.id);
+  if (replyError) throw mapError(replyError);
+
+  const { error: commentError } = await supabase
+    .from("comments")
+    .update({ status: "replied" })
+    .eq("user_id", userId)
+    .eq("id", commentId);
+  if (commentError) throw mapError(commentError);
+
+  return findComment(userId, commentId);
+}
+
+/* ── Paginated comment list (server-side filters + search + counts) ─────── */
+
+export interface CommentPageFilter {
+  status?: string;
+  classification?: string;
+  channelId?: string;
+  q?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface CommentCounts {
+  all: number;
+  new: number;
+  replied: number;
+  resolved: number;
+  skipped: number;
+}
+
+export interface CommentPage {
+  items: CommentRecord[];
+  total: number;
+  page: number;
+  pageSize: number;
+  counts: CommentCounts;
+}
+
+/** Strips characters that would break PostgREST `or=` filter syntax. */
+function sanitizeSearchTerm(raw: string): string {
+  return raw.replace(/[(),]/g, " ").replace(/\s+/g, " ").trim().slice(0, 120);
+}
+
+export async function listCommentsPage(
+  userId: string,
+  filter: CommentPageFilter = {}
+): Promise<CommentPage> {
+  const supabase = await db();
+  const page = Math.max(1, Math.floor(filter.page ?? 1));
+  const pageSize = Math.min(100, Math.max(1, Math.floor(filter.pageSize ?? 20)));
+  const from = (page - 1) * pageSize;
+
+  let query = supabase
+    .from("comments")
+    .select("*", { count: "exact" })
+    .eq("user_id", userId);
+
+  if (filter.status && filter.status !== "all") query = query.eq("status", filter.status);
+  if (filter.channelId) query = query.eq("channel_id", filter.channelId);
+  if (filter.classification === "unclassified") {
+    query = query.is("classification", null);
+  } else if (filter.classification && filter.classification !== "all") {
+    query = query.eq("classification", filter.classification);
+  }
+
+  const q = filter.q ? sanitizeSearchTerm(filter.q) : "";
+  if (q) {
+    const pattern = `%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
+    query = query.or(
+      `text.ilike.${pattern},author.ilike.${pattern},video_title.ilike.${pattern}`
+    );
+  }
+
+  const { data, error, count } = await query
+    .order("published_at", { ascending: false, nullsFirst: false })
+    .range(from, from + pageSize - 1);
+  if (error) throw mapError(error);
+
+  const comments = ((data ?? []) as CommentRow[]).map((r) => mapComment(r));
+  const items = await attachReplies(userId, comments);
+
+  // Status counts for the filter chips (head counts — no rows transferred).
+  const countStatus = async (status?: CommentStatus): Promise<number> => {
+    let cq = supabase
+      .from("comments")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", userId);
+    if (status) cq = cq.eq("status", status);
+    const { count: n, error: cErr } = await cq;
+    if (cErr) throw mapError(cErr);
+    return n ?? 0;
+  };
+
+  const [all, fresh, replied, resolved, skipped] = await Promise.all([
+    countStatus(),
+    countStatus("new"),
+    countStatus("replied"),
+    countStatus("resolved"),
+    countStatus("skipped"),
+  ]);
+
+  return {
+    items,
+    total: count ?? items.length,
+    page,
+    pageSize,
+    counts: { all, new: fresh, replied, resolved, skipped },
+  };
+}
+
+/** Published replies today (UTC) — enforces the daily automation cap. */
+export async function countPublishedRepliesToday(userId: string): Promise<number> {
+  const supabase = await db();
+  const startOfDay = new Date();
+  startOfDay.setUTCHours(0, 0, 0, 0);
+  const { count, error } = await supabase
+    .from("generated_replies")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .eq("status", "published")
+    .gte("created_at", startOfDay.toISOString());
+  if (error) throw mapError(error);
+  return count ?? 0;
 }
 
 /* ── AI provider keys (ciphertext only) ─────────────────────────────────── */

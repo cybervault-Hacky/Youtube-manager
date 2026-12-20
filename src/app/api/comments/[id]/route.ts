@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import { recordActivity } from "@/lib/db/activity";
 import { fail, handleApiError, isUser, readJson, requireApiUser } from "@/lib/api";
 import { findComment, updateCommentStatus } from "@/lib/db/queries";
+import type { CommentStatus } from "@/lib/db/types";
+
+const VALID_STATUS: CommentStatus[] = ["new", "replied", "resolved", "skipped"];
 
 export async function PATCH(
   req: Request,
@@ -16,21 +19,25 @@ export async function PATCH(
     if (!existing) return fail(404, "Comment not found.");
 
     const body = await readJson<{ status?: string }>(req);
-    if (!["new", "replied", "resolved"].includes(body.status ?? "")) {
+    if (!VALID_STATUS.includes(body.status as CommentStatus)) {
       return fail(400, "Invalid status.");
     }
 
-    const updated = await updateCommentStatus(
-      user.id,
-      id,
-      body.status as "new" | "replied" | "resolved"
-    );
+    const status = body.status as CommentStatus;
+    const updated = await updateCommentStatus(user.id, id, status);
 
-    if (body.status === "resolved") {
+    if (status === "resolved") {
       await recordActivity(
         user.id,
         "comment.resolve",
         "Comment resolved",
+        `${existing.author}: ${existing.text.slice(0, 60)}…`
+      );
+    } else if (status === "skipped") {
+      await recordActivity(
+        user.id,
+        "comment.skip",
+        "Comment skipped",
         `${existing.author}: ${existing.text.slice(0, 60)}…`
       );
     }

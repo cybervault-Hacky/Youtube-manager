@@ -60,11 +60,38 @@ export interface AiKey {
   lastUsedAt?: string | null;
 }
 
+/** AI analysis labels for a comment (7 classes). */
+export type CommentClassification =
+  | "positive"
+  | "question"
+  | "suggestion"
+  | "negative"
+  | "spam"
+  | "abusive"
+  | "unclear";
+
+export type CommentStatus = "new" | "replied" | "resolved" | "skipped";
+
+/** Approval workflow for a generated reply. */
+export type ReplyStatus = "draft" | "approved" | "rejected" | "published";
+
+/** A reply that already exists on the YouTube comment thread (fetched, read-only). */
+export interface ExistingReply {
+  id: string;
+  author: string;
+  text: string;
+  publishedAt: string;
+  likes: number;
+}
+
 export interface CommentReply {
   text: string;
   provider: ProviderId | "manual";
   model: string;
   createdAt: string;
+  status: ReplyStatus;
+  /** YouTube comment id of OUR published reply — set once, never twice. */
+  publishedReplyId?: string | null;
 }
 
 export interface CommentRecord {
@@ -78,10 +105,19 @@ export interface CommentRecord {
   videoTitle: string;
   likes: number;
   createdAt: string;
-  status: "new" | "replied" | "resolved";
+  status: CommentStatus;
   sentiment: "positive" | "neutral" | "negative" | "question";
   preview: boolean;
   youtubeCommentId?: string | null;
+  /** YouTube video the comment belongs to (synced comments). */
+  videoId?: string | null;
+  /** When the comment was posted on YouTube (falls back to createdAt for display). */
+  publishedAt?: string | null;
+  classification?: CommentClassification | null;
+  classifiedAt?: string | null;
+  /** Replies already present on the thread, fetched from YouTube during sync. */
+  existingReplies?: ExistingReply[];
+  syncedAt?: string | null;
   reply?: CommentReply;
 }
 
@@ -100,7 +136,15 @@ export type ActivityType =
   | "personality.update"
   | "automation.update"
   | "reply.generate"
+  | "reply.regenerate"
+  | "reply.edit"
+  | "reply.approve"
+  | "reply.reject"
+  | "reply.publish"
   | "comment.resolve"
+  | "comment.skip"
+  | "comment.sync"
+  | "comment.classify"
   | "oauth.connect";
 
 export interface ActivityEvent {

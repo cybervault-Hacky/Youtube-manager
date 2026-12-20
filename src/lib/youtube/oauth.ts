@@ -42,7 +42,7 @@ function tokenEndpoint(): string {
 }
 
 /** YouTube Data API v3 base (test-overridable; defaults to Google's official URL). */
-function apiBase(): string {
+export function apiBase(): string {
   return (process.env.YOUTUBE_API_BASE_URL || "https://www.googleapis.com").replace(/\/$/, "");
 }
 
@@ -227,12 +227,18 @@ export async function fetchMyChannels(accessToken: string): Promise<YouTubeChann
   });
 }
 
-/** Posts a reply comment to a YouTube comment thread (comments.insert). */
+/**
+ * Posts a reply comment to a YouTube comment thread (comments.insert).
+ * On success returns the new comment's YouTube id so we can store it and
+ * guarantee the same comment is never replied to twice.
+ */
 export async function postYouTubeReply(input: {
   accessToken: string;
   parentCommentId: string;
   text: string;
-}): Promise<{ ok: true } | { ok: false; status: number; message: string }> {
+}): Promise<
+  { ok: true; id: string | null } | { ok: false; status: number; message: string }
+> {
   try {
     const res = await fetch(`${apiBase()}/youtube/v3/comments`, {
       method: "POST",
@@ -253,7 +259,8 @@ export async function postYouTubeReply(input: {
         message: `YouTube rejected the reply (status ${res.status}). The draft was not posted.`,
       };
     }
-    return { ok: true };
+    const body = (await res.json().catch(() => null)) as { id?: string } | null;
+    return { ok: true, id: body?.id ?? null };
   } catch {
     return {
       ok: false,

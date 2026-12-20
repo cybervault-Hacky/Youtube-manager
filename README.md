@@ -98,7 +98,7 @@ never a silent failure or mock session.
 | -------------------- | ------------------------------------------------------------------- |
 | Overview             | Live stats, activity chart, sentiment donut, setup checklist        |
 | My YouTube Channels  | Google OAuth connect flow, manual add, remove                       |
-| Comment Manager      | Triage inbox, AI draft generation, reply composer, resolve/copy     |
+| Comment Manager      | YouTube comment sync, 7-class AI triage, approve/publish workflow   |
 | AI Personality       | Warmth/humor/formality sliders, emoji policy, custom instructions   |
 | Automation Settings  | Review-before-send, auto-reply, caps, quiet hours, keyword gates    |
 | Analytics            | Live activity metrics + clearly-labelled sample engagement previews |
@@ -109,8 +109,10 @@ never a silent failure or mock session.
 
 **API routes** (`src/app/api/**`) — Supabase auth (register, login, logout, demo,
 Google sign-in, password reset), channels (add/remove/disconnect), comments
-(+ AI reply generation and YouTube reply posting with auto token refresh), AI
-keys, personality, automation, activity, notifications, account
+(YouTube Data API sync with pagination, server-side search/filter, AI 7-class
+classification, draft/approve/reject/publish reply workflow with duplicate
+guards, AI reply generation and YouTube reply posting with auto token refresh),
+AI keys, personality, automation, activity, notifications, account
 (profile/password/deletion), YouTube OAuth URL/callback/config.
 
 ## Honest-by-design behaviour
@@ -122,6 +124,10 @@ keys, personality, automation, activity, notifications, account
 - **Real integrations, real errors.** AI drafts call the provider with your key; network or
   auth failures surface as explicit errors instead of pretend success. The YouTube OAuth
   flow builds the genuine Google authorization URL and exchanges the code server-side.
+- **Comments come from YouTube, never from us.** The sync reads your channel's uploads and
+  comment threads through the official Data API and stores exactly what Google returned;
+  quota exhaustion, disabled comments and revoked grants are reported verbatim. Replies are
+  never published during AI generation unless automatic mode is explicitly enabled.
 
 ## Project structure
 
@@ -171,7 +177,7 @@ supabase/migrations/*.sql   # schema + RLS policies (the source of truth)
 ## Testing
 
 ```bash
-npm test                    # runs both suites below
+npm test                    # runs all five suites below
 npm run test:rls            # PGlite: applies the real migrations, impersonates
                             # two users + anon, and asserts cross-user isolation,
                             # anon denial, and plaintext-rejection CHECKs
@@ -183,6 +189,11 @@ npm run test:youtube        # local Google OAuth/YouTube API stub + real app:
                             # consent URL/scope minimality, state validation,
                             # encrypted token storage, refresh + revocation,
                             # channel import (avatar/ID/subs) and honest errors
+npm run test:ai             # OpenAI/Gemini/Anthropic adapter: save/mask/test
+                            # keys, error taxonomy, header-only auth, bundle scan
+npm run test:comments       # YouTube comment sync (threads/replies/pagination),
+                            # 7-class AI classification, approve/publish workflow,
+                            # duplicate-reply guards, quota errors, activity log
 ```
 
 The suites run against a real hosted project automatically when
@@ -198,7 +209,7 @@ npm run dev        # development server
 npm run build      # production build (type-checks)
 npm run start      # serve the production build
 npm run typecheck  # tsc --noEmit
-npm test           # all suites (RLS + auth flow + YouTube OAuth)
+npm test           # all suites (RLS + auth + YouTube OAuth + AI + comments)
 ```
 
 ## License
