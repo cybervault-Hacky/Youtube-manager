@@ -60,6 +60,8 @@ interface ChannelRow {
   handle: string;
   youtube_id: string | null;
   subscribers: number;
+  thumbnail_url: string | null;
+  subscribers_hidden: boolean;
   source: "oauth" | "manual";
   status: "connected" | "pending";
   avatar_hue: number;
@@ -245,6 +247,8 @@ function mapChannel(row: ChannelRow): Channel {
     handle: row.handle,
     youtubeId: row.youtube_id,
     subscribers: row.subscribers,
+    thumbnailUrl: row.thumbnail_url,
+    subscribersHidden: row.subscribers_hidden ?? false,
     source: row.source,
     status: row.status,
     connectedAt: row.connected_at,
@@ -285,6 +289,9 @@ export async function createChannel(input: {
   subscribers: number;
   source: "oauth" | "manual";
   status: "connected" | "pending";
+  youtubeId?: string | null;
+  thumbnailUrl?: string | null;
+  subscribersHidden?: boolean;
 }): Promise<Channel | null> {
   const supabase = await db();
   const { data, error } = await supabase
@@ -293,7 +300,10 @@ export async function createChannel(input: {
       user_id: input.userId,
       title: input.title,
       handle: input.handle,
+      youtube_id: input.youtubeId ?? null,
       subscribers: input.subscribers,
+      thumbnail_url: input.thumbnailUrl ?? null,
+      subscribers_hidden: input.subscribersHidden ?? false,
       source: input.source,
       status: input.status,
       avatar_hue: Math.floor(Math.random() * 360),
@@ -312,6 +322,8 @@ export async function upsertOAuthChannel(input: {
   title: string;
   handle: string;
   subscribers: number;
+  thumbnailUrl?: string | null;
+  subscribersHidden?: boolean;
 }): Promise<Channel | null> {
   const supabase = await db();
   const { data: existing, error: findError } = await supabase
@@ -329,6 +341,8 @@ export async function upsertOAuthChannel(input: {
         title: input.title,
         handle: input.handle,
         subscribers: input.subscribers,
+        thumbnail_url: input.thumbnailUrl ?? null,
+        subscribers_hidden: input.subscribersHidden ?? false,
         status: "connected",
         source: "oauth",
       })
@@ -349,6 +363,9 @@ export async function upsertOAuthChannel(input: {
     subscribers: input.subscribers,
     source: "oauth",
     status: "connected",
+    youtubeId: input.youtubeId,
+    thumbnailUrl: input.thumbnailUrl,
+    subscribersHidden: input.subscribersHidden,
   });
 }
 
@@ -412,7 +429,12 @@ export async function saveChannelTokens(
 export async function getChannelTokens(
   userId: string,
   channelId: string
-): Promise<{ accessToken?: string; refreshToken?: string; scope?: string | null } | null> {
+): Promise<{
+  accessToken?: string;
+  refreshToken?: string;
+  scope?: string | null;
+  expiresAt?: string | null;
+} | null> {
   const supabase = await db();
   const { data, error } = await supabase
     .from("oauth_tokens")
@@ -427,11 +449,13 @@ export async function getChannelTokens(
     access_token_enc: EncryptedBlob | null;
     refresh_token_enc: EncryptedBlob | null;
     scope: string | null;
+    expires_at: string | null;
   };
   return {
     accessToken: row.access_token_enc ? decrypt(row.access_token_enc) : undefined,
     refreshToken: row.refresh_token_enc ? decrypt(row.refresh_token_enc) : undefined,
     scope: row.scope,
+    expiresAt: row.expires_at,
   };
 }
 

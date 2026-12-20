@@ -232,7 +232,26 @@ export function createStubSupabase({ autoconfirm = true } = {}) {
       if (req.method === "PATCH") {
         for (const r of targets) Object.assign(r, body, { updated_at: new Date().toISOString() });
       } else {
+        const removedIds = targets.map((r) => r.id);
         for (const r of targets) rows.splice(rows.indexOf(r), 1);
+        // Mirror the schema's `on delete cascade` FKs (test-only emulation).
+        if (tableId === "youtube_channels") {
+          const orphanComments = [];
+          for (const r of table("comments")) {
+            if (removedIds.includes(r.channel_id)) orphanComments.push(r.id);
+          }
+          for (const cid of orphanComments) {
+            const cr = table("comments").find((r) => r.id === cid);
+            if (cr) table("comments").splice(table("comments").indexOf(cr), 1);
+          }
+          for (const r of [...table("oauth_tokens")]) {
+            if (removedIds.includes(r.channel_id)) table("oauth_tokens").splice(table("oauth_tokens").indexOf(r), 1);
+          }
+          for (const r of [...table("generated_replies")]) {
+            if (orphanComments.includes(r.comment_id))
+              table("generated_replies").splice(table("generated_replies").indexOf(r), 1);
+          }
+        }
       }
       if (wantsRepresentation(req)) {
         return json(res, 200, wantsSingle(req) ? targets[0] ?? null : targets);
@@ -393,6 +412,10 @@ export function createStubSupabase({ autoconfirm = true } = {}) {
     ANON_KEY,
     SERVICE_KEY,
     _state: { users, authCodes, tables, accessTokens },
+    /** Mints a valid access token for a user (for direct REST assertions). */
+    mintAccessToken(userId) {
+      return makeSession(userId).access_token;
+    },
     listen(port) {
       return new Promise((resolve) => {
         server.listen(port, "127.0.0.1", () => resolve(`http://127.0.0.1:${port}`));

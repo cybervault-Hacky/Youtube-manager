@@ -32,7 +32,25 @@ export async function GET(req: Request): Promise<NextResponse> {
       error: oauthError === "access_denied" ? "authorization_denied" : oauthError,
     });
   }
-  if (!code || !state || !storedState || !verifySignature(state, storedState)) {
+  // State format: `<payload>.<HMAC(payload)>`, mirrored in the httpOnly
+  // cookie. Verify: cookie equals the param (single-use, ours), signature
+  // over the payload is authentic, and the payload was issued for THIS user.
+  const sep = state?.lastIndexOf(".") ?? -1;
+  const payload = sep > 0 ? state!.slice(0, sep) : "";
+  const signature = sep > 0 ? state!.slice(sep + 1) : "";
+  const stateValid =
+    Boolean(code) &&
+    Boolean(state) &&
+    Boolean(storedState) &&
+    storedState === state &&
+    Boolean(payload) &&
+    verifySignature(payload, signature);
+  if (!stateValid || !code) {
+    return redirectTo("/dashboard/channels", { error: "invalid_state" });
+  }
+
+  const stateUserId = payload.split(":")[0];
+  if (!stateUserId || stateUserId !== user.id) {
     return redirectTo("/dashboard/channels", { error: "invalid_state" });
   }
 
@@ -61,6 +79,8 @@ export async function GET(req: Request): Promise<NextResponse> {
         title: ch.title,
         handle: ch.handle,
         subscribers: ch.subscribers,
+        thumbnailUrl: ch.thumbnailUrl,
+        subscribersHidden: ch.subscribersHidden,
       });
       if (record) {
         // Tokens are AES-256-GCM encrypted by saveChannelTokens — never plaintext.

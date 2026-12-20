@@ -26,9 +26,13 @@ export async function GET(req: Request): Promise<NextResponse> {
   const origin = siteUrl || url.origin;
   const redirectUri = `${origin}/api/youtube/oauth/callback`;
 
+  // State = `<payload>.<HMAC(payload)>` — the signature proves the cookie was
+  // minted by us, and the payload carries the user id so the callback can
+  // reject states issued for a different session (even with a valid signature).
   const statePayload = `${user.id}:${Date.now()}:${Math.random().toString(36).slice(2)}`;
+  const state = `${statePayload}.${sign(statePayload)}`;
   const jar = await cookies();
-  jar.set("aym_oauth_state", sign(statePayload), {
+  jar.set("aym_oauth_state", state, {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
@@ -40,7 +44,7 @@ export async function GET(req: Request): Promise<NextResponse> {
   const authUrl = buildAuthUrl({
     clientId: config.clientId!,
     redirectUri,
-    state: sign(statePayload),
+    state,
   });
 
   return NextResponse.json({ url: authUrl, redirectUri });

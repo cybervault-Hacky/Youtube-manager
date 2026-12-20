@@ -37,13 +37,33 @@ export function Avatar({
   name,
   hue,
   size = 36,
+  src,
   className,
 }: {
   name: string;
   hue?: number;
   size?: number;
+  /** Real image URL (e.g. YouTube channel avatar). Falls back to initials. */
+  src?: string | null;
   className?: string;
 }) {
+  if (src) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element -- remote YouTube
+      // CDN thumbnails are outside next/image's optimized host list and must
+      // render exactly as YouTube serves them.
+      <img
+        src={src}
+        alt=""
+        width={size}
+        height={size}
+        loading="lazy"
+        referrerPolicy="no-referrer"
+        className={cn("shrink-0 rounded-full object-cover", className)}
+        style={{ width: size, height: size }}
+      />
+    );
+  }
   return (
     <span
       aria-hidden

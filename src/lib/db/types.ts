@@ -26,6 +26,10 @@ export interface Channel {
   handle: string;
   youtubeId?: string | null;
   subscribers: number;
+  /** Channel avatar from YouTube (i.ytimg.com/yt3.ggpht.com), null for manual entries. */
+  thumbnailUrl?: string | null;
+  /** True when the channel hides its subscriber count on YouTube. */
+  subscribersHidden: boolean;
   source: "oauth" | "manual";
   status: "connected" | "pending";
   connectedAt: string;

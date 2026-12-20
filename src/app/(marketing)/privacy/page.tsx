@@ -21,7 +21,7 @@ const SECTIONS: Array<{ id: string; title: string; paragraphs: string[]; bullets
     title: "2. Information we collect",
     paragraphs: ["We collect the following categories of information:"],
     bullets: [
-      "Account information — your name, email address and password (stored only as a salted scrypt hash).",
+      "Account information — your name, email address and password (stored by Supabase Auth; we never see your password in plaintext).",
       "Channel information — channel name, handle, subscriber count and identifiers obtained through Google's YouTube API when you connect a channel.",
       "AI provider credentials — API keys you choose to provide, encrypted at rest with AES-256-GCM and never displayed in full after entry.",
       "Comment and activity data — comments you manage, replies generated or sent, and an audit log of actions taken in your workspace.",
@@ -42,7 +42,7 @@ const SECTIONS: Array<{ id: string; title: string; paragraphs: string[]; bullets
     paragraphs: [
       "Channel connection uses Google's official OAuth 2.0 flow. We request the YouTube read and comment-management scopes necessary to list channels, read comments and post replies you approve.",
       "Use and transfer of information received from Google APIs to any other app adheres to Google API Services User Data Policy, including the Limited Use requirements.",
-      "You can revoke our access at any time at https://myaccount.google.com/permissions, or by removing a channel from the Service.",
+      "Disconnecting a channel in the Service revokes our Google grant immediately and deletes the stored channel record, encrypted tokens and associated comments. You can also revoke access at https://myaccount.google.com/permissions.",
     ],
   },
   {
@@ -57,7 +57,7 @@ const SECTIONS: Array<{ id: string; title: string; paragraphs: string[]; bullets
     id: "security",
     title: "6. Security",
     paragraphs: [
-      "Passwords are hashed with scrypt using per-user salts. API keys and OAuth tokens are encrypted with AES-256-GCM. Sessions use signed, httpOnly, SameSite cookies with a fixed expiry. Access to production data is restricted and audited.",
+      "Passwords are handled by Supabase Auth (bcrypt hashing; we never see them in plaintext). API keys and OAuth tokens are encrypted with AES-256-GCM at rest and every database table is protected by Row Level Security. Sessions use httpOnly, SameSite cookies with server-side verification on every request. Access to production data is restricted and audited.",
       "No system is perfectly secure; if we become aware of a breach affecting your data we will notify you without undue delay.",
     ],
   },

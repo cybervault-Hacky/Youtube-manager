@@ -76,6 +76,12 @@ clearly-labelled sample data).
    the login page's Google button simply redirects through Supabase's `/authorize`.
 6. **YouTube connect (optional):** Google OAuth client with redirect
    `{SITE_URL}/api/youtube/oauth/callback` → set `YOUTUBE_CLIENT_ID`/`_SECRET`.
+   The flow requests the minimal scopes (`youtube.readonly` +
+   `youtube.force-ssl`), encrypts refresh tokens at rest, refreshes
+   access tokens automatically, and revokes the grant on disconnect.
+   Preparing for Google's OAuth verification (scope justifications, consent
+   screen fields, restricted-API audit checklist):
+   **[docs/google-oauth-verification.md](docs/google-oauth-verification.md)**.
 
 Until Supabase is configured, the app stays browsable but login/register/forgot-password
 show an explicit setup banner and every protected route redirects to `/login?setup=1` —
@@ -102,9 +108,10 @@ never a silent failure or mock session.
 | Account Settings     | Profile, password change, notification prefs, account deletion      |
 
 **API routes** (`src/app/api/**`) — Supabase auth (register, login, logout, demo,
-Google OAuth start, password reset), channels, comments (+ AI reply generation and
-YouTube posting), AI keys, personality, automation, activity, notifications, account
-(profile/password/deletion), YouTube OAuth URL/callback.
+Google sign-in, password reset), channels (add/remove/disconnect), comments
+(+ AI reply generation and YouTube reply posting with auto token refresh), AI
+keys, personality, automation, activity, notifications, account
+(profile/password/deletion), YouTube OAuth URL/callback/config.
 
 ## Honest-by-design behaviour
 
@@ -172,6 +179,10 @@ npm run test:auth           # boots a local GoTrue/PostgREST-compatible stub and
                             # the real app: register, login, logout, session
                             # persistence, password reset, Google callback, and
                             # two-user API data isolation
+npm run test:youtube        # local Google OAuth/YouTube API stub + real app:
+                            # consent URL/scope minimality, state validation,
+                            # encrypted token storage, refresh + revocation,
+                            # channel import (avatar/ID/subs) and honest errors
 ```
 
 The suites run against a real hosted project automatically when
@@ -187,7 +198,7 @@ npm run dev        # development server
 npm run build      # production build (type-checks)
 npm run start      # serve the production build
 npm run typecheck  # tsc --noEmit
-npm test           # test suites (RLS + auth flow)
+npm test           # all suites (RLS + auth flow + YouTube OAuth)
 ```
 
 ## License

@@ -116,7 +116,11 @@ export function ChannelsClient({
         toast.error(data.error ?? "Could not remove the channel.");
         return;
       }
-      toast.success(`${channel.title} removed.`);
+      toast.success(
+        channel.source === "oauth"
+          ? `${channel.title} disconnected — Google access revoked.`
+          : `${channel.title} removed.`
+      );
       setDeletingId(null);
       router.refresh();
     } catch {
@@ -232,7 +236,7 @@ export function ChannelsClient({
           {channels.map((ch) => (
             <div key={ch.id} className="card card-hover relative overflow-hidden p-5">
               <div className="flex items-start justify-between gap-3">
-                <Avatar name={ch.title} hue={ch.avatarHue} size={44} />
+                <Avatar name={ch.title} hue={ch.avatarHue} size={44} src={ch.thumbnailUrl} />
                 <div className="flex items-center gap-2">
                   <Badge tone={ch.status === "connected" ? "green" : "amber"} dot>
                     {ch.status === "connected" ? "Connected" : "Pending sync"}
@@ -243,14 +247,22 @@ export function ChannelsClient({
                 {ch.title}
               </h4>
               <p className="truncate text-[13px] text-zinc-500">{ch.handle}</p>
+              {ch.youtubeId && (
+                <p
+                  className="mt-1 truncate font-mono text-[11px] text-zinc-600"
+                  title={`Channel ID: ${ch.youtubeId}`}
+                >
+                  ID {ch.youtubeId}
+                </p>
+              )}
 
               <div className="mt-4 flex items-center justify-between border-t border-white/8 pt-3.5">
                 <div>
                   <p className="text-lg font-semibold tracking-tight text-white">
-                    {formatNumber(ch.subscribers)}
+                    {ch.subscribersHidden ? "Hidden" : formatNumber(ch.subscribers)}
                   </p>
                   <p className="text-[11px] uppercase tracking-wider text-zinc-600">
-                    subscribers
+                    {ch.subscribersHidden ? "subscriber count" : "subscribers"}
                   </p>
                 </div>
                 <div className="text-right">
@@ -272,7 +284,7 @@ export function ChannelsClient({
                       className="flex-1"
                       onClick={() => remove(ch)}
                     >
-                      Confirm remove
+                      {ch.source === "oauth" ? "Disconnect" : "Confirm remove"}
                     </Button>
                     <Button variant="ghost" size="sm" onClick={() => setDeletingId(null)}>
                       Cancel
@@ -286,7 +298,7 @@ export function ChannelsClient({
                     onClick={() => setDeletingId(ch.id)}
                   >
                     <Trash2 size={14} />
-                    Remove channel
+                    {ch.source === "oauth" ? "Disconnect channel" : "Remove channel"}
                   </Button>
                 )}
               </div>

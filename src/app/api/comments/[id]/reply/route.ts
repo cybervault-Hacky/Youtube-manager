@@ -4,14 +4,14 @@ import { fail, handleApiError, isUser, readJson, requireApiUser } from "@/lib/ap
 import { AiProviderError, generateReply, PROVIDERS } from "@/lib/ai/providers";
 import { decrypt } from "@/lib/crypto";
 import {
-  findChannel,
   findComment,
-  getChannelTokens,
   getPersonality,
   listAiKeys,
   saveReply,
   touchAiKey,
 } from "@/lib/db/queries";
+import { postYouTubeReply } from "@/lib/youtube/oauth";
+import { getFreshAccessToken, YouTubeAuthError } from "@/lib/youtube/tokens";
 
 /**
  * POST /api/comments/[id]/reply
@@ -73,35 +73,21 @@ export async function POST(
       if (text.length < 2) return fail(400, "Write a reply before sending.");
       if (text.length > 2000) return fail(400, "Reply is too long (max 2000 characters).");
 
-      // If this comment came from a live OAuth-connected channel, post it to YouTube.
+      // If this comment came from a live OAuth-connected channel, post it to
+      // YouTube with a freshly-validated access token (auto-refreshed; the
+      // user is told plainly when the Google grant must be reconnected).
       if (comment.youtubeCommentId && comment.channelId) {
-        const tokens = await getChannelTokens(user.id, comment.channelId);
-        if (tokens?.accessToken) {
-          try {
-            const token = tokens.accessToken;
-            const res = await fetch("https://www.googleapis.com/youtube/v3/comments", {
-              method: "POST",
-              headers: {
-                "content-type": "application/json",
-                authorization: `Bearer ${token}`,
-              },
-              body: JSON.stringify({
-                part: "snippet",
-                snippet: { parentId: comment.youtubeCommentId, textOriginal: text },
-              }),
-            });
-            if (!res.ok) {
-              return fail(
-                502,
-                `YouTube rejected the reply (status ${res.status}). The draft was not posted.`
-              );
-            }
-          } catch {
-            return fail(
-              502,
-              "Could not reach YouTube to post the reply. Nothing was posted — try again."
-            );
-          }
+        try {
+          const token = await getFreshAccessToken(user.id, comment.channelId);
+          const posted = await postYouTubeReply({
+            accessToken: token,
+            parentCommentId: comment.youtubeCommentId,
+            text,
+          });
+          if (!posted.ok) return fail(502, posted.message);
+        } catch (err) {
+          if (err instanceof YouTubeAuthError) return fail(409, err.message);
+          throw err;
         }
       }
 
