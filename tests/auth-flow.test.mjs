@@ -9,7 +9,7 @@
  *   password reset: recover email → verify link → PKCE exchange → new password
  *   Google sign-in: /authorize → /auth/callback code exchange → session
  *   two-user API data isolation (channels, comments, account)
- *   preview comment seeding through the REST layer
+ *   real channels receive NO sample comments; the demo seeds labelled ones
  *   no SUPABASE_SERVICE_ROLE material in client bundles
  *
  * When NEXT_PUBLIC_SUPABASE_URL/ANON_KEY are provided in the environment
@@ -388,13 +388,45 @@ async function main() {
     });
     assert(bobDeleteAlice.status === 404, `bob DELETE alice's channel → 404 (got ${bobDeleteAlice.status})`);
 
+    // Real channels receive NO sample comments — the inbox starts empty and
+    // only a real YouTube sync can put rows in it.
     const aliceComments = await jsonReq("/api/comments", { jar: aliceJar });
     assert(
-      Array.isArray(aliceComments.data?.comments) && aliceComments.data.comments.length > 0,
-      "alice's preview comments were seeded",
+      Array.isArray(aliceComments.data?.comments) && aliceComments.data.comments.length === 0,
+      "real channel inbox starts empty — no sample comments are seeded",
       JSON.stringify(aliceComments.data?.comments?.length)
     );
-    const aliceCommentId = aliceComments.data.comments[0].id;
+
+    // Test fixture: place one comment row for alice directly in the stub
+    // (the app only creates comments via real YouTube syncs, which this
+    // suite does not run) so cross-user isolation can still be asserted.
+    const aliceAcct = await jsonReq("/api/account", { jar: aliceJar });
+    const aliceId = aliceAcct.data?.user?.id;
+    assert(Boolean(aliceId), "alice account id available for fixture");
+    if (!stub._state.tables.has("comments")) stub._state.tables.set("comments", []);
+    stub._state.tables.get("comments").push({
+      id: "cmt_alice_fixture_1",
+      user_id: aliceId,
+      channel_id: aliceChannelId,
+      author: "Viewer",
+      author_handle: "@viewer",
+      avatar_hue: 21,
+      text: "Great video!",
+      video_title: "My upload",
+      likes: 3,
+      created_at: new Date().toISOString(),
+      status: "new",
+      sentiment: "positive",
+      preview: false,
+      youtube_comment_id: "yt_alice_fixture_1",
+    });
+    const aliceComments2 = await jsonReq("/api/comments", { jar: aliceJar });
+    assert(
+      aliceComments2.data?.comments?.length === 1,
+      "fixture comment visible to alice",
+      JSON.stringify(aliceComments2.data?.comments?.length)
+    );
+    const aliceCommentId = aliceComments2.data.comments[0].id;
 
     const bobComments = await jsonReq("/api/comments", { jar: bobRegJar });
     assert(
@@ -577,6 +609,23 @@ async function main() {
     assert(demo.res.status === 200, `demo → 200 (got ${demo.res.status})`, JSON.stringify(demo.data));
     const demo2 = await jsonReq("/api/auth/demo", { method: "POST", jar: {} });
     assert(demo2.res.status === 200, `demo is repeatable (got ${demo2.res.status})`, JSON.stringify(demo2.data));
+
+    // The demo promises a clearly-labelled sample workspace — it must exist.
+    const demoChannels = await jsonReq("/api/channels", { jar: demoJar });
+    assert(
+      (demoChannels.data?.channels ?? []).some((c) => /sample/i.test(c.title)),
+      "demo seeds the sample channel",
+      JSON.stringify(demoChannels.data?.channels?.map((c) => c.title))
+    );
+    const demoComments = await jsonReq("/api/comments", { jar: demoJar });
+    const demoRows = demoComments.data?.comments ?? [];
+    assert(demoRows.length > 0, `demo seeds sample comments (${demoRows.length})`);
+    assert(
+      demoRows.every((c) => c.preview === true),
+      "every demo comment is preview-flagged",
+      JSON.stringify(demoRows.map((c) => c.preview))
+    );
+    assert(demoComments.data?.previewOnly === true, "demo inbox is flagged preview-only");
 
     /* 9. static security check: no service-role key in client bundles */
     console.log("── client bundle contains no service-role secrets ────────────");

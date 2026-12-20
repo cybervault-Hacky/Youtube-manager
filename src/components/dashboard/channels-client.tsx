@@ -62,6 +62,7 @@ export function ChannelsClient({
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         toast.error(data.message ?? data.error ?? "Could not start the Google connect flow.");
+        setConnecting(false); // never leave the button spinning after an error
         return;
       }
       window.location.href = data.url;

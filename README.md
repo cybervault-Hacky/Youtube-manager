@@ -1,4 +1,4 @@
-# Youtube-manager
+# AI YouTube Manager
 
 **AI YouTube Manager** — a premium, production-quality SaaS web application where creators
 sign up, connect their YouTube channels through Google OAuth, bring their own AI API keys,
@@ -31,8 +31,10 @@ npm run dev                  # http://localhost:3000
 ```
 
 Open the site and either **register** a real account or click
-**“Explore the demo dashboard”** on the login page (creates a real local account with
-clearly-labelled sample data).
+**“Explore the demo dashboard”** on the login page. The demo creates a real Supabase
+account whose workspace is seeded once with a *Sample Channel (demo)* carrying
+`preview`-flagged sample comments — badged everywhere, excluded from analytics, and
+refused by the automation engine, so nothing fake can ever be mistaken for live data.
 
 ### Environment variables (`.env.local`)
 
@@ -40,12 +42,21 @@ clearly-labelled sample data).
 | ------------------------------- | --------------------------------------------------------------- |
 | `NEXT_PUBLIC_SUPABASE_URL`      | Supabase project URL (Project Settings → API)                   |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase anon/public key — safe for the browser, RLS-guarded    |
-| `SUPABASE_SERVICE_ROLE_KEY`     | **Server only.** Bypasses RLS; used solely for account deletion |
+| `SUPABASE_SERVICE_ROLE_KEY`     | **Server only.** Bypasses RLS; used only for account deletion   |
+|                                | (GoTrue admin) and the background scheduler, which enumerates    |
+|                                | due engines then writes strictly scoped per user                 |
 | `AUTH_SECRET`                   | Signs OAuth state + encrypts stored keys — `openssl rand -hex 32` |
 | `SUPABASE_ENCRYPTION_KEY`       | Optional, separate secret for credential encryption (falls back to `AUTH_SECRET`) |
 | `SITE_URL`                      | Public origin used to build OAuth redirect URIs                 |
 | `YOUTUBE_CLIENT_ID` / `_SECRET` | Google OAuth client for one-click channel connect (optional)    |
-| `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` / `GEMINI_API_KEY` | Optional provider defaults; dashboard keys win |
+| `AUTOMATION_TICK_MS`           | Background engine interval in ms (`0` disables the in-process    |
+|                                | scheduler; default `30000`)                                      |
+
+> **There are no provider API keys in the environment.** AI keys are added per user
+> from the AI API Settings dashboard, stored AES-256-GCM encrypted, and decrypted
+> only in-memory for a single server-side call. `OPENAI_BASE_URL` / `GEMINI_BASE_URL`
+> / `ANTHROPIC_BASE_URL` exist solely as test-suite endpoint overrides and must never
+> be set in production.
 
 > **Security rules baked into this codebase:** the service-role key is only ever read in
 > `src/lib/supabase/admin.ts` (which imports `server-only`), no `NEXT_PUBLIC_*` secret
@@ -132,10 +143,15 @@ and `q` search), notifications, account
 
 - **No fake buttons.** Every control either performs a real action (persisted through the
   API) or clearly states what is missing (e.g. “Connect (not configured)” with setup steps).
-- **Sample data is labelled — analytics never uses it.** Comment Manager's demo comments
-  carry `sample` / `preview` badges and an explanatory banner; the Analytics page and
-  Activity History show only actual database records (preview rows are excluded from
-  every statistic) with loading, empty and error states.
+- **Sample data exists only in the demo — and is labelled everywhere.** Real channels
+  never receive sample comments: connecting a channel syncs exactly what YouTube
+  returned. The demo workspace's `preview`-flagged rows carry `sample` badges and an
+  explanatory banner, are excluded from every statistic, and the engine refuses to
+  process them. Analytics and Activity History show only actual database records with
+  loading, empty and error states.
+- **Honest pricing.** Payment processing is not connected yet: the pricing surfaces
+  say so plainly, no payment details are collected, and every account currently has
+  full access.
 - **Real integrations, real errors.** AI drafts call the provider with your key; network or
   auth failures surface as explicit errors instead of pretend success. The YouTube OAuth
   flow builds the genuine Google authorization URL and exchanges the code server-side.
@@ -203,6 +219,114 @@ supabase/migrations/*.sql   # schema + RLS policies (the source of truth)
 - **Account deletion** requires typing `DELETE` + your email, then removes data
   and calls the GoTrue admin API (`auth/v1/admin/users/{id}`) with the
   service-role key.
+
+## Production deployment
+
+### Prerequisites
+
+- **Node.js 20+** and npm.
+- A **Supabase project** (hosted) — auth, Postgres, storage of all app data.
+- Optional but recommended: a **Google Cloud project** for YouTube channel connect,
+  and a separate Google OAuth client for “Sign in with Google” (configured inside
+  Supabase, not in this app).
+
+### 1. Environment
+
+```bash
+cp .env.example .env.local
+openssl rand -hex 32   # generate AUTH_SECRET (repeat for SUPABASE_ENCRYPTION_KEY)
+```
+
+Fill every required value (see the table above). For production, additionally:
+
+| Variable            | Production value                                                  |
+| ------------------- | ----------------------------------------------------------------- |
+| `SITE_URL`          | Your public origin, e.g. `https://app.example.com` (no trailing slash) — OAuth redirect URIs are built from it |
+| `AUTOMATION_TICK_MS`| `30000` (default). Must be **> 0** in production or the background engine never runs; the dashboard shows the scheduler state honestly either way |
+| `SUPABASE_SERVICE_ROLE_KEY` | Required in production — account deletion and the scheduler both depend on it |
+| `YOUTUBE_*` test overrides | **Leave unset.** `YOUTUBE_OAUTH_TOKEN_URL` / `YOUTUBE_API_BASE_URL` / `*_BASE_URL` are integration-test hooks only |
+
+### 2. Database migrations
+
+The schema (tables + RLS policies + triggers) lives in `supabase/migrations/*.sql`
+and is the source of truth. Apply them in filename order, either:
+
+```bash
+supabase link --project-ref <project-ref>
+supabase db push
+```
+
+…or paste each file into the Supabase SQL editor top-to-bottom. Re-applying is not
+required — future schema changes ship as new timestamped migration files.
+
+### 3. Supabase Auth configuration
+
+1. **Email/password** (Authentication → Providers → Email): on by default. For
+   production decide whether *Confirm email* is on (recommended) — the demo account
+   requires confirmations **off** (it signs up with a fixed password and expects an
+   immediate session).
+2. **Google sign-in** (Authentication → Providers → Google):
+   - In [Google Cloud Console](https://console.cloud.google.com/apis/credentials)
+     create an **OAuth client ID (Web application)** with redirect URI
+     `https://<project-ref>.supabase.co/auth/v1/callback`.
+   - Paste client id/secret into Supabase → Authentication → Providers → Google.
+   - Supabase → Authentication → URL Configuration: allow
+     `https://YOUR-DOMAIN/auth/callback` and `https://YOUR-DOMAIN/reset-password`.
+
+### 4. YouTube channel connect (optional, per user)
+
+One Google OAuth client used by the app itself (server-side code exchange):
+
+1. Google Cloud Console → **OAuth client ID (Web application)** → authorized
+   redirect URI: `https://YOUR-DOMAIN/api/youtube/oauth/callback`
+   (+ `http://localhost:3000/api/youtube/oauth/callback` for development).
+2. Set `YOUTUBE_CLIENT_ID` / `YOUTUBE_CLIENT_SECRET` in the server environment.
+3. Scopes requested are exactly `youtube.readonly` + `youtube.force-ssl`
+   (justification checklist: [docs/google-oauth-verification.md](docs/google-oauth-verification.md)).
+   Unconfigured credentials are surfaced honestly in the UI (“Connect (not
+   configured)”) — the flow never pretends to succeed.
+
+### 5. Build & run
+
+```bash
+npm ci
+npm run build        # production build (type-checks)
+npm start            # serves on PORT (default 3000)
+```
+
+Reverse-proxy/TLS termination is the platform's job. Recommended response headers
+(`X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`,
+`Permissions-Policy`) are already sent by `next.config.ts`; add HSTS and a CSP at
+your edge if your platform doesn't.
+
+### 6. Pre-launch checklist
+
+- [ ] `npm test` — all eight suites green (see Testing).
+- [ ] `npm run typecheck` and `npm run build` clean.
+- [ ] Migrations applied; every table has RLS enabled (verified by the RLS suite).
+- [ ] `AUTH_SECRET` is a real `openssl rand -hex 32` value (never the example).
+- [ ] `SITE_URL` matches the public origin; both OAuth redirect URIs registered.
+- [ ] Service-role key present server-side only (never `NEXT_PUBLIC_*`).
+- [ ] Background scheduler state visible on Automation Settings shows *running*.
+- [ ] Manual smoke test with real credentials (see below).
+
+### Verification status — what is and isn't proven
+
+Honest scope of the evidence in this repository:
+
+| Verified by the automated suite (runs the **real production build** against local protocol stubs) | Requires real credentials / real APIs — **not yet exercised in this repo** |
+| --- | --- |
+| Register / login / logout / sessions / password reset / Google callback wiring | Live Supabase project round-trip (stubs mimic GoTrue/PostgREST wire protocol) |
+| RLS isolation, anon denial, plaintext-secret CHECKs (PGlite + real migrations) | Google’s real consent screen + token endpoint behaviour beyond documented protocol |
+| YouTube OAuth state/nonce validation, token exchange/refresh/revocation logic | A real Google account connecting a real channel end-to-end |
+| AI adapters: request shape, error taxonomy, masking, key encryption | Real OpenAI / Anthropic / Gemini billing, quota and model responses |
+| Comment sync, classification, approve/publish, duplicate guards, engine rules | Publishing a real reply to a real YouTube comment |
+| Analytics/activity totals, filters, pagination; emergency stop; personality prompts | — |
+
+Run the manual smoke test with real credentials before announcing launch: sign in
+with Google, connect a real channel, sync comments, generate one draft with a real
+AI key, approve and publish one reply, then trigger and clear the emergency stop.
+Anything that fails there is a bug — do not ship until it passes.
 
 ## Testing
 

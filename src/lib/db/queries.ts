@@ -359,9 +359,10 @@ export async function createChannel(input: {
     .select("*")
     .maybeSingle();
   if (error) throw mapError(error);
-  const channel = data ? mapChannel(data as ChannelRow) : null;
-  if (channel) await ensurePreviewComments(input.userId, channel.id);
-  return channel;
+  // NOTE: sample (preview) comments are NEVER seeded for real channels —
+  // production inboxes contain only records that came from YouTube. The demo
+  // account opts into labelled samples explicitly via ensurePreviewComments.
+  return data ? mapChannel(data as ChannelRow) : null;
 }
 
 export async function upsertOAuthChannel(input: {
@@ -399,9 +400,7 @@ export async function upsertOAuthChannel(input: {
       .select("*")
       .maybeSingle();
     if (error) throw mapError(error);
-    const channel = data ? mapChannel(data as ChannelRow) : null;
-    if (channel) await ensurePreviewComments(input.userId, channel.id);
-    return channel;
+    return data ? mapChannel(data as ChannelRow) : null;
   }
 
   return createChannel({

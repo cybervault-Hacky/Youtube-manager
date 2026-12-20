@@ -274,7 +274,7 @@ export function SettingsClient({ user }: { user: UserPayload }) {
             </span>
             <div>
               <h3 className="text-[15px] font-semibold text-zinc-100">Password</h3>
-              <p className="text-[13px] text-zinc-500">Hashed with scrypt, per-user salt</p>
+              <p className="text-[13px] text-zinc-500">Managed by Supabase Auth — never stored in this app</p>
             </div>
           </div>
 

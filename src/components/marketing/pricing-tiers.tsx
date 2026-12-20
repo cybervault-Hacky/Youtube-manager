@@ -61,11 +61,23 @@ export function PricingTiers() {
         <p className="text-[12.5px] text-zinc-500">
           {yearly ? (
             <>
-              Yearly billing saves <span className="text-ok-400">20%</span> — two months free
+              Planned yearly pricing saves <span className="text-ok-400">20%</span> — two
+              months free
             </>
           ) : (
-            "Switch to yearly and get two months free"
+            "Planned: switch to yearly and get two months free"
           )}
+        </p>
+      </div>
+
+      {/* Honest status: no payment processing is wired up yet. */}
+      <div className="mx-auto mt-8 flex max-w-3xl items-start gap-3 rounded-xl border border-amber-500/25 bg-amber-500/[0.06] px-4 py-3.5">
+        <span aria-hidden className="mt-0.5 h-2 w-2 shrink-0 rounded-full bg-amber-400" />
+        <p className="text-[13px] leading-relaxed text-amber-200/90">
+          <strong className="font-semibold text-amber-100">Billing is not live yet.</strong>{" "}
+          Sign-up is free, no payment details are collected, and every account currently has
+          full access. The prices and limits below describe the plans we intend to offer
+          once payments are connected.
         </p>
       </div>
 
@@ -99,9 +111,7 @@ export function PricingTiers() {
             <p className="mt-1 h-4 text-[12px] text-zinc-600">
               {tier.monthly === 0
                 ? "Free forever"
-                : yearly
-                  ? `Billed $${tier.yearly * 12} yearly`
-                  : "Billed monthly, cancel anytime"}
+                : "Planned price — not billed yet"}
             </p>
 
             <ul className="mt-6 flex-1 space-y-3">

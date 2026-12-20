@@ -153,7 +153,9 @@ export default async function OverviewPage() {
           description={
             hasComments
               ? previewOnly
-                ? "Sample distribution — connect a channel for live data"
+                ? channels.length > 0
+                  ? "Sample distribution — run a sync to pull real comments"
+                  : "Sample distribution — connect a channel for live data"
                 : "Distribution across your managed comments"
               : "No comments yet"
           }
@@ -283,7 +285,9 @@ export default async function OverviewPage() {
           title="Latest comments"
           description={
             previewOnly
-              ? "Sample comments — connect a channel for live sync"
+              ? channels.length > 0
+                ? "Sample comments — run a sync to pull real ones from YouTube"
+                : "Sample comments — connect a channel for live sync"
               : "Newest comments in your inbox"
           }
           actions={

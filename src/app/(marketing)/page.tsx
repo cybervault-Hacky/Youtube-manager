@@ -93,7 +93,7 @@ const CAPABILITIES = [
   {
     icon: ShieldCheck,
     title: "Encrypted at rest",
-    body: "API keys sealed with AES-256-GCM. Passwords hashed with scrypt. Sessions in signed httpOnly cookies.",
+    body: "API keys sealed with AES-256-GCM. Passwords are managed by Supabase Auth and never touch our code. Sessions in signed httpOnly cookies.",
   },
   {
     icon: MousePointerClick,
@@ -396,8 +396,8 @@ export default function LandingPage() {
                 Simple plans, your own AI key
               </h2>
               <p className="mt-4 text-[15px] leading-relaxed text-zinc-500">
-                You bring the AI key — we keep the platform price honest. Start free, upgrade
-                when your comment section grows.
+                You bring the AI key — we keep the platform price honest. Start free today;
+                paid plans arrive when billing goes live.
               </p>
             </div>
             <Link
@@ -409,7 +409,17 @@ export default function LandingPage() {
             </Link>
           </div>
 
-          <div className="mt-12 grid gap-4 lg:grid-cols-3">
+          <div className="mt-8 flex max-w-3xl items-start gap-3 rounded-xl border border-amber-500/25 bg-amber-500/[0.06] px-4 py-3.5">
+            <span aria-hidden className="mt-0.5 h-2 w-2 shrink-0 rounded-full bg-amber-400" />
+            <p className="text-[13px] leading-relaxed text-amber-200/90">
+              <strong className="font-semibold text-amber-100">Billing is not live yet.</strong>{" "}
+              Sign-up is free, no payment details are collected, and every account currently
+              has full access. Prices below describe the plans we intend to offer once
+              payments are connected.
+            </p>
+          </div>
+
+          <div className="mt-8 grid gap-4 lg:grid-cols-3">
             {PRICING_TIERS.map((tier) => (
               <div
                 key={tier.id}

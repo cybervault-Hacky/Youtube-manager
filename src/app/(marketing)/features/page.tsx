@@ -117,13 +117,13 @@ const ROWS: Row[] = [
     body: "AI keys are encrypted at rest with AES-256-GCM and shown masked forever. Sessions live in signed httpOnly cookies. Google access uses official OAuth scopes you can revoke at any moment.",
     points: [
       "AES-256-GCM encryption for stored API keys",
-      "scrypt password hashing with per-user salts",
+      "Passwords handled entirely by Supabase Auth — never stored here",
       "Signed, expiring httpOnly session cookies",
       "Official Google OAuth 2.0 — no password sharing",
       "One-click account & data deletion",
     ],
     icon: <ShieldCheck size={18} />,
-    chips: ["AES-256", "OAuth", "scrypt"],
+    chips: ["AES-256", "OAuth", "Supabase Auth"],
   },
 ];
 

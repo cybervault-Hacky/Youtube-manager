@@ -1,10 +1,11 @@
 import type { CommentRecord } from "@/lib/db/types";
 
 /**
- * Clearly-labelled sample content used to preview the Comment Manager and
- * Analytics screens before a real YouTube channel is connected. Every record
- * is flagged `preview: true` and the UI shows a persistent "sample data"
- * notice — nothing here is presented as live channel data.
+ * Clearly-labelled sample content, used ONLY by the demo workspace
+ * (/api/auth/demo). Every record is flagged `preview: true`, the UI shows a
+ * persistent "sample data" notice, analytics exclude preview rows entirely,
+ * and the automation engine refuses to process them — nothing here is ever
+ * presented as live channel data. Real channels never receive sample rows.
  */
 
 interface SeedComment {
@@ -119,11 +120,3 @@ export function buildPreviewComments(userId: string, channelId: string): Comment
     preview: true,
   }));
 }
-
-/** Sample engagement series for the analytics preview (labelled in the UI). */
-export const SAMPLE_ENGAGEMENT = {
-  views: [4210, 5180, 4760, 6390, 7120, 6840, 8450, 9210, 8870, 10240, 11560, 10980, 12740, 13920],
-  comments: [128, 154, 141, 190, 216, 203, 251, 274, 260, 305, 341, 322, 376, 412],
-  labels: ["Dec 7", "Dec 8", "Dec 9", "Dec 10", "Dec 11", "Dec 12", "Dec 13", "Dec 14", "Dec 15", "Dec 16", "Dec 17", "Dec 18", "Dec 19", "Dec 20"],
-  sentiment: { positive: 68, neutral: 19, negative: 8, question: 5 },
-};

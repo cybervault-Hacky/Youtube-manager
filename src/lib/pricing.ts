@@ -41,7 +41,7 @@ export const PRICING_TIERS: PricingTier[] = [
     tagline: "For serious creators who reply daily",
     monthly: 19,
     yearly: 15,
-    cta: "Start 14-day trial",
+    cta: "Get started",
     href: "/register",
     featured: true,
     features: [
@@ -65,7 +65,7 @@ export const PRICING_TIERS: PricingTier[] = [
     tagline: "For agencies and multi-channel teams",
     monthly: 49,
     yearly: 39,
-    cta: "Start 14-day trial",
+    cta: "Get started",
     href: "/register",
     featured: false,
     features: [
@@ -87,6 +87,10 @@ export const PRICING_TIERS: PricingTier[] = [
 
 export const PRICING_FAQ = [
   {
+    q: "Is billing live yet?",
+    a: "Not yet. Payment processing is not connected — sign-up is free, no credit card is taken, and every account currently has full access while we prepare billing. The plan limits shown here are what we plan to enforce once payments go live.",
+  },
+  {
     q: "Do I need my own AI API key?",
     a: "Yes — AI YouTube Manager is BYOK (bring your own key). You connect your OpenAI, Anthropic or Google Gemini key in AI API Settings, keys are encrypted at rest, and your prompts never pass through our servers unencrypted. You keep full control of your provider billing.",
   },
@@ -100,10 +104,10 @@ export const PRICING_FAQ = [
   },
   {
     q: "Can I cancel anytime?",
-    a: "Yes. Plans are month-to-month (or yearly with the discount shown). Cancel from Account Settings and you keep access until the end of the billing period. Your data stays exportable.",
+    a: "Billing is not live yet, so there is nothing to cancel — every account is free today and your data stays exportable at any time. When paid plans launch, they will be month-to-month with cancellation from Account Settings.",
   },
   {
     q: "Is my comment data safe?",
-    a: "Sessions are signed httpOnly cookies, API keys are encrypted with AES-256-GCM, and passwords are hashed with scrypt. The codebase ships with a documented schema ready for a production Postgres database.",
+    a: "Sessions are signed httpOnly cookies, API keys are encrypted with AES-256-GCM, and passwords are managed entirely by Supabase Auth (never stored in this codebase). The schema ships as versioned SQL migrations with row-level security on every table.",
   },
 ];

@@ -453,11 +453,37 @@ async function main() {
       jar,
       body: { title: "AI Test Channel", handle: "@aitest", subscribers: 100 },
     });
-    assert(channel.res.status === 201, "channel created for preview comments");
+    assert(channel.res.status === 201, "channel created for the reply-draft flow");
+
+    // Real channels no longer receive sample comments (production inboxes
+    // hold only YouTube-synced rows) — place a fixture comment directly in
+    // the stub so the generation service can be exercised end to end.
+    const before = await jsonReq("/api/comments", { jar });
+    if (!before.data?.comments?.length) {
+      const acct = await jsonReq("/api/account", { jar });
+      if (!supaStub._state.tables.has("comments")) supaStub._state.tables.set("comments", []);
+      supaStub._state.tables.get("comments").push({
+        id: "cmt_ai_fixture_1",
+        user_id: acct.data?.user?.id,
+        channel_id: channel.data?.channel?.id,
+        author: "Fixture Viewer",
+        author_handle: "@fixture",
+        avatar_hue: 42,
+        text: "How do you approach retries in production?",
+        video_title: "AI Test Video",
+        likes: 5,
+        created_at: new Date().toISOString(),
+        status: "new",
+        sentiment: "question",
+        preview: false,
+        youtube_comment_id: "yt_ai_fixture_1",
+        video_id: "vid_ai_fixture",
+      });
+    }
 
     const comments = await jsonReq("/api/comments", { jar });
     const comment = comments.data?.comments?.[0];
-    assert(Boolean(comment), "preview comment available");
+    assert(Boolean(comment), "comment available for generation");
 
     const gen = await jsonReq(`/api/comments/${comment.id}/reply`, {
       method: "POST",

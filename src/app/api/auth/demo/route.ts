@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { recordActivity, notify } from "@/lib/db/activity";
-import { ensureProfile } from "@/lib/db/queries";
+import { createChannel, ensurePreviewComments, ensureProfile, listChannels } from "@/lib/db/queries";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { fail, handleApiError } from "@/lib/api";
@@ -58,6 +58,24 @@ export async function POST(): Promise<NextResponse> {
     }
 
     await ensureProfile({ id: demoUserId, email: DEMO_EMAIL, name: "Demo Creator" });
+
+    // The demo promises a clearly-labelled sample workspace (login copy and
+    // the welcome notification both say so) — seed it once, explicitly:
+    // one sample channel (manual + pending, so the engine never syncs it)
+    // carrying preview-flagged sample comments with the persistent badge.
+    const existing = await listChannels(demoUserId);
+    if (existing.length === 0) {
+      const sample = await createChannel({
+        userId: demoUserId,
+        title: "Sample Channel (demo)",
+        handle: "@demo",
+        subscribers: 0,
+        source: "manual",
+        status: "pending",
+      });
+      if (sample) await ensurePreviewComments(demoUserId, sample.id);
+    }
+
     if (!created) {
       await recordActivity(demoUserId, "account.login", "Signed in (demo)", DEMO_EMAIL);
     }
