@@ -3,12 +3,14 @@ import { uid } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/server";
 import type { ActivityType, AppNotification } from "@/lib/db/types";
 
-/** Appends an entry to the user's activity log (RLS-scoped). */
+/** Appends an entry to the user's activity log (RLS-scoped).
+ * `channelId` attributes the event to a channel for analytics filters. */
 export async function recordActivity(
   userId: string,
   type: ActivityType,
   title: string,
-  detail?: string
+  detail?: string,
+  channelId?: string | null
 ): Promise<void> {
   const supabase = await createClient();
   if (!supabase) return;
@@ -17,6 +19,7 @@ export async function recordActivity(
     type,
     title,
     detail: detail ?? null,
+    channel_id: channelId ?? null,
   });
 }
 

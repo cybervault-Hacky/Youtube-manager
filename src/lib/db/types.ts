@@ -154,6 +154,8 @@ export type ActivityType =
   | "comment.skip"
   | "comment.sync"
   | "comment.classify"
+  | "comment.detected"
+  | "api.error"
   | "automation.stop"
   | "automation.resume"
   | "oauth.connect";
@@ -164,6 +166,8 @@ export interface ActivityEvent {
   type: ActivityType;
   title: string;
   detail?: string | null;
+  /** Channel this event belongs to (null = account-wide / legacy rows). */
+  channelId?: string | null;
   createdAt: string;
 }
 

@@ -66,6 +66,8 @@ export interface JobOutcome {
   retryAt?: string;
   terminal?: boolean;
   note?: string;
+  /** Channel the failure happened on (for api.error activity records). */
+  channelId?: string | null;
 }
 
 export interface TickResult {
@@ -203,6 +205,7 @@ async function handleSyncChannel(
     if (err instanceof YouTubeAuthError) {
       return {
         kind: "fail",
+        channelId: channel.id,
         message: `YouTube authorization failed for ${channel.title} — reconnect the channel. (${err.message})`,
       };
     }
@@ -210,12 +213,13 @@ async function handleSyncChannel(
       if (err.reason === "quota") {
         // Daily quota — retry after the reset instead of burning attempts fast.
         const later = new Date(Date.now() + 6 * 60 * 60 * 1000);
-        return { kind: "fail", message: err.message, retryAt: iso(later) };
+        return { kind: "fail", channelId: channel.id, message: err.message, retryAt: iso(later) };
       }
-      return { kind: "fail", message: err.message };
+      return { kind: "fail", channelId: channel.id, message: err.message };
     }
     return {
       kind: "fail",
+      channelId: channel.id,
       message: `Sync failed: ${err instanceof Error ? err.message : String(err)}`,
     };
   }
@@ -270,7 +274,8 @@ async function handleProcessComment(
       userId,
       "comment.skip",
       "Comment skipped (blocked word)",
-      `${comment.author}: ${comment.text.slice(0, 60)}${comment.text.length > 60 ? "…" : ""}`
+      `${comment.author}: ${comment.text.slice(0, 60)}${comment.text.length > 60 ? "…" : ""}`,
+      comment.channelId
     );
     return { kind: "succeed", note: "blocked word" };
   }
@@ -294,7 +299,7 @@ async function handleProcessComment(
     try {
       classification = await classifyComment({ userId, keyId: key.id, comment });
     } catch (err) {
-      return aiFailure(err, "classification");
+      return aiFailure(err, "classification", comment.channelId);
     }
     await setCommentClassification(userId, comment.id, classification);
     await recordActivity(
@@ -303,7 +308,8 @@ async function handleProcessComment(
       `Comment classified as ${classification} (automation)`,
       `${PROVIDERS[key.provider].label} · ${comment.author}: ${comment.text.slice(0, 60)}${
         comment.text.length > 60 ? "…" : ""
-      }`
+      }`,
+      comment.channelId
     );
   }
 
@@ -321,7 +327,8 @@ async function handleProcessComment(
       userId,
       "comment.skip",
       `Comment auto-skipped (${classification} rule)`,
-      `${comment.author}: ${comment.text.slice(0, 60)}${comment.text.length > 60 ? "…" : ""}`
+      `${comment.author}: ${comment.text.slice(0, 60)}${comment.text.length > 60 ? "…" : ""}`,
+      comment.channelId
     );
     return { kind: "succeed", note: `rule skip (${classification})` };
   }
@@ -342,7 +349,7 @@ async function handleProcessComment(
     });
     text = generated.text;
   } catch (err) {
-    return aiFailure(err, "generation");
+    return aiFailure(err, "generation", comment.channelId);
   }
 
   await saveDraftReply(userId, comment.id, {
@@ -355,7 +362,8 @@ async function handleProcessComment(
     userId,
     "reply.generate",
     mode === "automatic" ? "AI reply drafted (automation)" : "AI reply drafted (approval queue)",
-    `${PROVIDERS[key.provider].label} · ${comment.author}`
+    `${PROVIDERS[key.provider].label} · ${comment.author}`,
+    comment.channelId
   );
 
   // 5) Mode 1 + auto rule → queue the publish job (min-delay, quiet hours
@@ -372,17 +380,19 @@ async function handleProcessComment(
   return { kind: "succeed", note: willPublish ? "drafted + queued publish" : "drafted to queue" };
 }
 
-function aiFailure(err: unknown, phase: string): JobOutcome {
+function aiFailure(err: unknown, phase: string, channelId?: string | null): JobOutcome {
   if (err instanceof AiProviderError) {
     const hard = err.kind === "invalid_key" || err.kind === "bad_request";
     return {
       kind: "fail",
+      channelId: channelId ?? null,
       message: `AI ${phase} failed (${err.kind}): ${err.message}`,
       terminal: hard,
     };
   }
   return {
     kind: "fail",
+    channelId: channelId ?? null,
     message: `AI ${phase} failed: ${err instanceof Error ? err.message : String(err)}`,
   };
 }
@@ -456,17 +466,19 @@ async function handlePublishReply(
     if (err instanceof YouTubeAuthError) {
       return {
         kind: "fail",
+        channelId: channel.id,
         message: `YouTube authorization failed — reconnect ${channel.title}. (${err.message})`,
       };
     }
     return {
       kind: "fail",
+      channelId: channel.id,
       message: `Publish failed: ${err instanceof Error ? err.message : String(err)}`,
     };
   }
 
   if (!delivered.ok) {
-    return publishFailure(delivered.status, delivered.message);
+    return { ...publishFailure(delivered.status, delivered.message), channelId: channel.id };
   }
 
   await markReplyPublished(userId, comment.id, delivered.id);
@@ -475,7 +487,8 @@ async function handlePublishReply(
     userId,
     "reply.publish",
     "Auto reply published (automation)",
-    `${comment.author}: ${text.slice(0, 60)}${text.length > 60 ? "…" : ""}`
+    `${comment.author}: ${text.slice(0, 60)}${text.length > 60 ? "…" : ""}`,
+    comment.channelId
   );
   return { kind: "succeed", note: "published" };
 }
@@ -562,6 +575,13 @@ export async function runTick(
           retryAt: outcome.retryAt,
           terminal: outcome.terminal,
         });
+        await recordActivity(
+          userId,
+          "api.error",
+          `Automation failed (${job.type.replace(/_/g, " ")})`,
+          `${outcome.message ?? "Unknown failure"}`.slice(0, 500),
+          outcome.channelId ?? null
+        );
       }
 
       result.processed += 1;

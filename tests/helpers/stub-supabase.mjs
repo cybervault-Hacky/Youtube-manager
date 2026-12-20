@@ -128,7 +128,7 @@ export function createStubSupabase({ autoconfirm = true } = {}) {
     const filters = [];
     for (const [key, raw] of searchParams.entries()) {
       if (["select", "order", "limit", "offset", "apikey", "or"].includes(key)) continue;
-      const m = /^(eq|neq|is|in|gte|lte)\.(.*)$/.exec(raw);
+      const m = /^(eq|neq|is|in|gte|lte|like|ilike)\.(.*)$/.exec(raw);
       if (m) filters.push({ col: key, op: m[1], value: m[2] });
     }
     return filters;
@@ -181,6 +181,9 @@ export function createStubSupabase({ autoconfirm = true } = {}) {
         .split(",")
         .map((v) => v.replace(/^"|"$/g, ""));
       return list.includes(String(actual));
+    }
+    if (op === "like" || op === "ilike") {
+      return likeToRegExp(value, op === "ilike").test(String(actual ?? ""));
     }
     if (op === "gte" || op === "lte") {
       const na = Number(actual);

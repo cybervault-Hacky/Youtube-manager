@@ -104,9 +104,11 @@ never a silent failure or mock session.
 |                      | profiles, and a REAL live AI reply preview                          |
 | Automation Settings  | Live engine status, emergency stop, mode selector, category rules,  |
 |                      | sync interval, min delay, retries, caps, quiet hours                |
-| Analytics            | Live activity metrics + clearly-labelled sample engagement previews |
+| Analytics            | All-time totals + daily activity chart, channel & video tables —     |
+|                      | every figure computed from actual DB records (no sample data)        |
 | AI API Settings      | Add/remove OpenAI, Anthropic, Gemini keys (encrypted, masked)       |
-| Activity History     | Filterable audit trail of every workspace action                    |
+| Activity History     | Server-side paginated audit trail with date, channel, category and   |
+|                      | search filters + loading/empty/error states                         |
 | Notifications        | In-app inbox with mark-read and deep links                          |
 | Account Settings     | Profile, password change, notification prefs, account deletion      |
 
@@ -119,15 +121,21 @@ AI keys, personality (scoped GET/PUT/DELETE per account + per channel, and
 `POST /api/personality/preview` — a real, unsaved AI generation with the
 current settings), automation (settings + live status, `POST /tick` engine
 run, `POST /emergency` kill switch), per-channel engine switch (`PATCH
-/api/channels/[id]`), activity, notifications, account
+/api/channels/[id]`), analytics (`GET /api/analytics` — exact head-count
+totals, day-bucketed activity, channel/video tables computed from real
+rows with a `truncated` flag), activity (`GET /api/activity` — server-side
+`page`/`pageSize` pagination with `type` prefix, `channelId`, `from`/`to`
+and `q` search), notifications, account
 (profile/password/deletion), YouTube OAuth URL/callback/config.
 
 ## Honest-by-design behaviour
 
 - **No fake buttons.** Every control either performs a real action (persisted through the
   API) or clearly states what is missing (e.g. “Connect (not configured)” with setup steps).
-- **Sample data is labelled.** Comment Manager and engagement analytics show `sample` /
-  `preview` badges and an explanatory banner until a real channel is connected.
+- **Sample data is labelled — analytics never uses it.** Comment Manager's demo comments
+  carry `sample` / `preview` badges and an explanatory banner; the Analytics page and
+  Activity History show only actual database records (preview rows are excluded from
+  every statistic) with loading, empty and error states.
 - **Real integrations, real errors.** AI drafts call the provider with your key; network or
   auth failures surface as explicit errors instead of pretend success. The YouTube OAuth
   flow builds the genuine Google authorization URL and exchanges the code server-side.
@@ -199,7 +207,7 @@ supabase/migrations/*.sql   # schema + RLS policies (the source of truth)
 ## Testing
 
 ```bash
-npm test                    # runs all seven suites below
+npm test                    # runs all eight suites below
 npm run test:rls            # PGlite: applies the real migrations, impersonates
                             # two users + anon, and asserts cross-user isolation,
                             # anon denial, and plaintext-rejection CHECKs
@@ -223,6 +231,10 @@ npm run test:automation     # background engine: scheduled sync → classify →
 npm run test:personality    # per-user/per-channel personality scoping, presets,
                             # reply settings, REAL live preview prompt content
                             # (safety + language + length rules), honest errors
+npm run test:analytics      # analytics from real records only (totals, daily
+                            # buckets, channel/video tables), activity filters
+                            # (type/channel/date/search) + pagination clamping,
+                            # api.error events, no-sample-charts page checks
 ```
 
 The suites run against a real hosted project automatically when
@@ -238,7 +250,7 @@ npm run dev        # development server
 npm run build      # production build (type-checks)
 npm run start      # serve the production build
 npm run typecheck  # tsc --noEmit
-npm test           # all suites (RLS + auth + YouTube OAuth + AI + comments + automation + personality)
+npm test           # all suites (RLS + auth + YouTube OAuth + AI + comments + automation + personality + analytics)
 ```
 
 ## License

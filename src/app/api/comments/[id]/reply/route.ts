@@ -115,6 +115,13 @@ export async function POST(
         usedKey = generated.key;
       } catch (err) {
         if (err instanceof AiProviderError) {
+          await recordActivity(
+            user.id,
+            "api.error",
+            "AI reply generation failed",
+            `${err.kind}: ${err.message}`.slice(0, 500),
+            comment.channelId
+          );
           return fail(statusForAiError(err.kind), err.message);
         }
         throw err;
@@ -130,7 +137,8 @@ export async function POST(
         user.id,
         action === "generate" ? "reply.generate" : "reply.regenerate",
         action === "generate" ? "AI reply drafted" : "AI reply regenerated",
-        `${PROVIDERS[usedKey.provider].label} · ${comment.author}`
+        `${PROVIDERS[usedKey.provider].label} · ${comment.author}`,
+        comment.channelId
       );
 
       /* Automatic mode — explicitly enabled only (engine + autoReply + no review). */
@@ -170,6 +178,13 @@ export async function POST(
 
       const delivery = await deliverReply(user, comment, text);
       if (!delivery.ok) {
+        await recordActivity(
+          user.id,
+          "api.error",
+          "Reply publish failed",
+          `YouTube rejected the reply: ${delivery.message}`.slice(0, 500),
+          comment.channelId
+        );
         return NextResponse.json({
           text,
           provider: usedKey.provider,
@@ -185,7 +200,8 @@ export async function POST(
         user.id,
         "reply.publish",
         comment.preview ? "Auto reply saved (sample comment)" : "Auto reply published to YouTube",
-        `${comment.author}: ${text.slice(0, 60)}${text.length > 60 ? "…" : ""}`
+        `${comment.author}: ${text.slice(0, 60)}${text.length > 60 ? "…" : ""}`,
+        comment.channelId
       );
 
       return NextResponse.json({
@@ -213,7 +229,8 @@ export async function POST(
         user.id,
         "reply.edit",
         "Reply draft edited",
-        `${comment.author}: ${text.slice(0, 60)}${text.length > 60 ? "…" : ""}`
+        `${comment.author}: ${text.slice(0, 60)}${text.length > 60 ? "…" : ""}`,
+        comment.channelId
       );
       return NextResponse.json({ comment: updated });
     }
@@ -238,7 +255,8 @@ export async function POST(
         user.id,
         action === "approve" ? "reply.approve" : "reply.reject",
         action === "approve" ? "Reply approved" : "Reply rejected",
-        `${comment.author}: ${(updated.reply?.text ?? comment.text).slice(0, 60)}…`
+        `${comment.author}: ${(updated.reply?.text ?? comment.text).slice(0, 60)}…`,
+        comment.channelId
       );
       return NextResponse.json({ comment: updated });
     }
@@ -254,14 +272,24 @@ export async function POST(
       const text = comment.reply.text;
 
       const delivery = await deliverReply(user, comment, text);
-      if (!delivery.ok) return fail(delivery.status === 409 ? 409 : 502, delivery.message);
+      if (!delivery.ok) {
+        await recordActivity(
+          user.id,
+          "api.error",
+          "Reply publish failed",
+          `YouTube rejected the reply: ${delivery.message}`.slice(0, 500),
+          comment.channelId
+        );
+        return fail(delivery.status === 409 ? 409 : 502, delivery.message);
+      }
 
       const updated = await markReplyPublished(user.id, id, delivery.id);
       await recordActivity(
         user.id,
         "reply.publish",
         comment.preview ? "Reply saved (sample comment)" : "Reply published to YouTube",
-        `${comment.author}: ${text.slice(0, 60)}${text.length > 60 ? "…" : ""}`
+        `${comment.author}: ${text.slice(0, 60)}${text.length > 60 ? "…" : ""}`,
+        comment.channelId
       );
       return NextResponse.json({ comment: updated });
     }
@@ -276,7 +304,16 @@ export async function POST(
       }
 
       const delivery = await deliverReply(user, comment, text);
-      if (!delivery.ok) return fail(delivery.status === 409 ? 409 : 502, delivery.message);
+      if (!delivery.ok) {
+        await recordActivity(
+          user.id,
+          "api.error",
+          "Reply publish failed",
+          `YouTube rejected the reply: ${delivery.message}`.slice(0, 500),
+          comment.channelId
+        );
+        return fail(delivery.status === 409 ? 409 : 502, delivery.message);
+      }
 
       const keys = await listAiKeys(user.id);
       const provider = keys[0]?.provider ?? "manual";
@@ -294,7 +331,8 @@ export async function POST(
         user.id,
         "reply.publish",
         comment.preview ? "Reply sent (sample comment)" : "Reply posted to YouTube",
-        `${comment.author}: ${text.slice(0, 60)}${text.length > 60 ? "…" : ""}`
+        `${comment.author}: ${text.slice(0, 60)}${text.length > 60 ? "…" : ""}`,
+        comment.channelId
       );
 
       return NextResponse.json({ comment: updated });

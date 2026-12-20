@@ -59,7 +59,8 @@ export async function POST(
         `Comment classified as ${classificationLabel(classification)}`,
         `${PROVIDER_LABEL(key.provider)} · ${comment.author}: ${comment.text.slice(0, 60)}${
           comment.text.length > 60 ? "…" : ""
-        }`
+        }`,
+        comment.channelId
       );
 
       return NextResponse.json({
@@ -69,6 +70,13 @@ export async function POST(
       });
     } catch (err) {
       if (err instanceof AiProviderError) {
+        await recordActivity(
+          user.id,
+          "api.error",
+          "Comment classification failed",
+          `${err.kind}: ${err.message}`.slice(0, 500),
+          comment.channelId
+        );
         return fail(statusForAiError(err.kind), err.message);
       }
       throw err;

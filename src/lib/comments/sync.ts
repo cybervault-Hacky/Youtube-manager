@@ -157,7 +157,8 @@ export async function syncOneChannel(
     `Comments synced (${result.newComments} new, ${result.updatedComments} updated)`,
     `${channel.title} · ${result.videos} video${result.videos === 1 ? "" : "s"} · ${
       result.threads
-    } thread${result.threads === 1 ? "" : "s"}${result.notes.length ? " · see notes" : ""}`
+    } thread${result.threads === 1 ? "" : "s"}${result.notes.length ? " · see notes" : ""}`,
+    channel.id
   );
   return result;
 }
@@ -259,6 +260,21 @@ async function syncChannel(
       result.newComments += upserted.inserted;
       result.updatedComments += upserted.updated;
       result.repliesFetched += upserted.repliesFetched;
+
+      // Audit each genuinely NEW comment ("Comment detected").
+      for (const ref of upserted.insertedRefs) {
+        const input = rows.find((r) => r.youtubeCommentId === ref.youtubeCommentId);
+        if (!input) continue;
+        await recordActivity(
+          userId,
+          "comment.detected",
+          "New comment detected",
+          `${input.author}: ${input.text.slice(0, 60)}${input.text.length > 60 ? "…" : ""} · ${
+            input.videoTitle
+          }`,
+          channel.id
+        );
+      }
     }
   }
 

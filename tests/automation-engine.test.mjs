@@ -710,13 +710,24 @@ async function main() {
     const commentsHtml = await (await req("/dashboard/comments", { jar })).text();
     assert(/Queue \d+/.test(commentsHtml), "approval queue count on comments page");
 
-    const activity = await jsonReq("/api/activity", { jar });
-    const types = new Set((activity.data?.events ?? []).map((e) => e.type));
+    // The activity API is server-side paginated (default25/page) — collect
+    // every page so the full history can be asserted.
+    const allEvents = [];
+    const types = new Set();
+    for (let page = 1; page <= 50; page++) {
+      const activity = await jsonReq(`/api/activity?page=${page}&pageSize=100`, { jar });
+      const evs = activity.data?.events ?? [];
+      for (const e of evs) {
+        allEvents.push(e);
+        types.add(e.type);
+      }
+      if (evs.length === 0 || allEvents.length >= (activity.data?.total ?? 0)) break;
+    }
     assert(types.has("comment.sync"), "activity: engine syncs logged");
     assert(types.has("comment.classify"), "activity: engine classification logged");
     assert(types.has("reply.generate"), "activity: engine drafts logged");
     assert(
-      (activity.data?.events ?? []).some(
+      allEvents.some(
         (e) => e.type === "reply.publish" && /automation/i.test(e.title)
       ),
       "activity: engine publish logged as automation"

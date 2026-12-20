@@ -182,6 +182,7 @@ interface ActivityRow {
   type: ActivityType;
   title: string;
   detail: string | null;
+  channel_id: string | null;
   created_at: string;
 }
 
@@ -752,9 +753,17 @@ export async function upsertSyncedComments(
   repliesFetched: number;
   /** Row ids of newly inserted comments — the engine enqueues these. */
   insertedIds: string[];
+  /** Row id ↔ YouTube id pairs for newly detected comments. */
+  insertedRefs: Array<{ id: string; youtubeCommentId: string }>;
 }> {
   if (inputs.length === 0) {
-    return { inserted: 0, updated: 0, repliesFetched: 0, insertedIds: [] };
+    return {
+      inserted: 0,
+      updated: 0,
+      repliesFetched: 0,
+      insertedIds: [],
+      insertedRefs: [],
+    };
   }
   const supabase = await db();
 
@@ -810,11 +819,18 @@ export async function upsertSyncedComments(
 
   let inserted = 0;
   const insertedIds: string[] = [];
+  const insertedRefs: Array<{ id: string; youtubeCommentId: string }> = [];
   if (toInsert.length > 0) {
-    const { data, error } = await supabase.from("comments").insert(toInsert).select("id");
+    const { data, error } = await supabase
+      .from("comments")
+      .insert(toInsert)
+      .select("id, youtube_comment_id");
     if (error) throw mapError(error);
     inserted = (data ?? []).length;
-    for (const row of (data ?? []) as { id: string }[]) insertedIds.push(row.id);
+    for (const row of (data ?? []) as { id: string; youtube_comment_id: string }[]) {
+      insertedIds.push(row.id);
+      insertedRefs.push({ id: row.id, youtubeCommentId: row.youtube_comment_id });
+    }
   }
 
   for (const update of toUpdate) {
@@ -826,7 +842,7 @@ export async function upsertSyncedComments(
     if (error) throw mapError(error);
   }
 
-  return { inserted, updated: toUpdate.length, repliesFetched, insertedIds };
+  return { inserted, updated: toUpdate.length, repliesFetched, insertedIds, insertedRefs };
 }
 
 /** Persists the AI classification for one comment. */
@@ -1549,6 +1565,7 @@ function mapActivity(row: ActivityRow): ActivityEvent {
     type: row.type,
     title: row.title,
     detail: row.detail,
+    channelId: row.channel_id ?? null,
     createdAt: row.created_at,
   };
 }
@@ -2002,4 +2019,368 @@ export async function touchAutomationLastPublish(
       .insert({ user_id: userId, last_publish_at: at, updated_at: at });
     if (error) throw mapError(error);
   }
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   Activity history (filters + pagination) & analytics (real records only)
+   ══════════════════════════════════════════════════════════════════════ */
+
+export interface ActivityPageFilter {
+  /** Prefix match on the event type (e.g. "reply" → reply.*). */
+  type?: string;
+  channelId?: string;
+  /** ISO timestamps (inclusive). */
+  from?: string;
+  to?: string;
+  q?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface ActivityPage {
+  events: ActivityEvent[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+function activityScoped(
+  supabase: Awaited<ReturnType<typeof db>>,
+  userId: string,
+  filter: ActivityPageFilter,
+  select: string,
+  countOpts?: { count: "exact"; head: true }
+) {
+  let q = supabase.from("activity_logs").select(select, countOpts).eq("user_id", userId);
+  if (filter.type) {
+    const prefix = filter.type.replace(/[%,_]/g, "").slice(0, 64);
+    if (prefix) q = q.like("type", `${prefix}%`);
+  }
+  if (filter.channelId) q = q.eq("channel_id", filter.channelId);
+  if (filter.from) q = q.gte("created_at", filter.from);
+  if (filter.to) q = q.lte("created_at", filter.to);
+  const term = filter.q ? sanitizeSearchTerm(filter.q) : "";
+  if (term) {
+    const pattern = `%${term.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
+    q = q.or(`title.ilike.${pattern},detail.ilike.${pattern}`);
+  }
+  return q;
+}
+
+/** Paginated, filterable activity history (date / channel / type / search). */
+export async function listActivityPage(
+  userId: string,
+  filter: ActivityPageFilter = {}
+): Promise<ActivityPage> {
+  const supabase = await db();
+  const page = Math.max(1, Math.floor(filter.page ?? 1));
+  const pageSize = Math.min(100, Math.max(1, Math.floor(filter.pageSize ?? 25)));
+  const from = (page - 1) * pageSize;
+
+  const { count, error: countErr } = await activityScoped(
+    supabase,
+    userId,
+    filter,
+    "id",
+    { count: "exact", head: true }
+  );
+  if (countErr) throw mapError(countErr);
+
+  const { data, error } = await activityScoped(supabase, userId, filter, "*")
+    .order("created_at", { ascending: false })
+    .range(from, from + pageSize - 1);
+  if (error) throw mapError(error);
+
+  return {
+    events: ((data ?? []) as unknown as ActivityRow[]).map(mapActivity),
+    total: count ?? 0,
+    page,
+    pageSize,
+  };
+}
+
+export interface AnalyticsTotals {
+  commentsSynced: number;
+  aiReplies: number;
+  published: number;
+  pending: number;
+  skipped: number;
+  failedPublishes: number;
+}
+
+export interface AnalyticsDailyBucket {
+  date: string; // YYYY-MM-DD (UTC)
+  label: string; // "Dec 20"
+  detected: number;
+  generated: number;
+  published: number;
+  total: number;
+}
+
+export interface AnalyticsChannelRow {
+  channelId: string;
+  title: string;
+  comments: number;
+  replied: number;
+  skipped: number;
+  published: number;
+}
+
+export interface AnalyticsVideoRow {
+  videoId: string;
+  title: string;
+  comments: number;
+  replied: number;
+}
+
+export interface AnalyticsResult {
+  rangeDays: number | null;
+  from: string | null;
+  totals: AnalyticsTotals;
+  daily: AnalyticsDailyBucket[];
+  channels: AnalyticsChannelRow[];
+  videos: AnalyticsVideoRow[];
+  /** True when a fetch hit its row cap — breakdowns may be incomplete. */
+  truncated: boolean;
+}
+
+const ANALYTICS_COMMENT_CAP = 5000;
+const ANALYTICS_REPLY_CAP = 5000;
+const ANALYTICS_ACTIVITY_CAP = 2000;
+const ANALYTICS_JOB_CAP = 1000;
+
+function utcDayKey(d: Date): string {
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * All analytics are computed from actual rows — headline totals are exact
+ * head counts, the daily chart buckets real activity events, and the
+ * channel/video tables aggregate real comment rows. Nothing is sampled or
+ * invented; `truncated` is set honestly when a fetch hits its row cap.
+ */
+export async function getAnalytics(
+  userId: string,
+  opts: { days?: number | null; channelId?: string | null } = {}
+): Promise<AnalyticsResult> {
+  const supabase = await db();
+  const days = opts.days ?? null;
+  const channelId = opts.channelId || null;
+
+  const now = new Date();
+  const startOfToday = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const fromMs = days ? startOfToday - (days - 1) * 86_400_000 : null;
+  const from = fromMs ? new Date(fromMs) : null;
+  const fromIso = from ? from.toISOString() : null;
+
+  let truncated = false;
+
+  /* ── Exact headline totals (head counts) ──────────────────────────────── */
+  const countComments = async (status?: string): Promise<number> => {
+    let q = supabase
+      .from("comments")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", userId)
+      .eq("preview", false);
+    if (channelId) q = q.eq("channel_id", channelId);
+    if (status) q = q.eq("status", status);
+    const { count, error } = await q;
+    if (error) throw mapError(error);
+    return count ?? 0;
+  };
+
+  const commentsSynced = await countComments();
+  const skipped = await countComments("skipped");
+
+  /* ── Rows: comments (join base + breakdowns) and replies ──────────────── */
+  let commentsQuery = supabase
+    .from("comments")
+    .select("id, channel_id, video_id, video_title, status, created_at, preview")
+    .eq("user_id", userId)
+    .order("created_at", { ascending: false })
+    .limit(ANALYTICS_COMMENT_CAP + 1);
+  if (channelId) commentsQuery = commentsQuery.eq("channel_id", channelId);
+  const { data: commentRows, error: cErr } = await commentsQuery;
+  if (cErr) throw mapError(cErr);
+  const comments = (commentRows ?? []) as {
+    id: string;
+    channel_id: string | null;
+    video_id: string | null;
+    video_title: string | null;
+    status: string;
+    created_at: string;
+    preview: boolean;
+  }[];
+  if (comments.length > ANALYTICS_COMMENT_CAP) {
+    truncated = true;
+    comments.length = ANALYTICS_COMMENT_CAP;
+  }
+
+  const { data: replyRows, error: rErr } = await supabase
+    .from("generated_replies")
+    .select("id, comment_id, status, provider, created_at")
+    .eq("user_id", userId)
+    .order("created_at", { ascending: false })
+    .limit(ANALYTICS_REPLY_CAP + 1);
+  if (rErr) throw mapError(rErr);
+  const replies = (replyRows ?? []) as {
+    id: string;
+    comment_id: string;
+    status: string;
+    provider: string;
+    created_at: string;
+  }[];
+  if (replies.length > ANALYTICS_REPLY_CAP) {
+    truncated = true;
+    replies.length = ANALYTICS_REPLY_CAP;
+  }
+
+  // Reply rows only count when their comment is a REAL (non-preview) row
+  // that matches the active channel filter.
+  const commentById = new Map(comments.map((c) => [c.id, c]));
+  const scopedReplies = replies.filter((r) => {
+    const c = commentById.get(r.comment_id);
+    return Boolean(c) && !c!.preview;
+  });
+
+  const aiReplies = scopedReplies.filter((r) => r.provider !== "manual").length;
+  const published = scopedReplies.filter((r) => r.status === "published").length;
+  const pending = scopedReplies.filter((r) => r.status === "draft").length;
+
+  /* ── Failed publishing attempts (real job rows) ───────────────────────── */
+  const { data: failedJobs, error: jErr } = await supabase
+    .from("automation_jobs")
+    .select("id, payload")
+    .eq("user_id", userId)
+    .eq("type", "publish_reply")
+    .eq("status", "failed")
+    .limit(ANALYTICS_JOB_CAP + 1);
+  if (jErr) throw mapError(jErr);
+  const jobs = (failedJobs ?? []) as { id: string; payload: Record<string, string> }[];
+  if (jobs.length > ANALYTICS_JOB_CAP) truncated = true;
+  const failedPublishes = channelId
+    ? jobs.filter((j) => {
+        const c = commentById.get(j.payload.commentId ?? "");
+        return Boolean(c) && c!.channel_id === channelId;
+      }).length
+    : Math.min(jobs.length, ANALYTICS_JOB_CAP);
+
+  /* ── Daily activity chart (bucketed activity_logs events) ────────────── */
+  let activityQuery = supabase
+    .from("activity_logs")
+    .select("type, created_at, channel_id")
+    .eq("user_id", userId)
+    .order("created_at", { ascending: true })
+    .limit(ANALYTICS_ACTIVITY_CAP + 1);
+  if (channelId) activityQuery = activityQuery.eq("channel_id", channelId);
+  if (fromIso) activityQuery = activityQuery.gte("created_at", fromIso);
+  const { data: activityRows, error: aErr } = await activityQuery;
+  if (aErr) throw mapError(aErr);
+  const events = (activityRows ?? []) as Array<{
+    type: string;
+    created_at: string;
+    channel_id: string | null;
+  }>;
+  if (events.length > ANALYTICS_ACTIVITY_CAP) {
+    truncated = true;
+    events.length = ANALYTICS_ACTIVITY_CAP;
+  }
+
+  // Bucket by UTC day; fill every day in the selected range (all-time
+  // ranges start at the earliest recorded event, capped at 180 buckets).
+  const buckets = new Map<string, AnalyticsDailyBucket>();
+  const dayKeys: string[] = [];
+  let startMs = fromMs;
+  if (startMs == null && events.length > 0) {
+    startMs = Date.parse(events[0].created_at.slice(0, 10) + "T00:00:00Z");
+  }
+  if (startMs == null) startMs = startOfToday; // no events → single empty day
+  const earliestAllowed = startOfToday - 179 * 86_400_000;
+  startMs = Math.max(startMs, earliestAllowed);
+  for (let t = startMs; t <= startOfToday; t += 86_400_000) {
+    const key = utcDayKey(new Date(t));
+    dayKeys.push(key);
+    buckets.set(key, {
+      date: key,
+      label: new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+      detected: 0,
+      generated: 0,
+      published: 0,
+      total: 0,
+    });
+  }
+  const channelPublishCounts = new Map<string, number>();
+  for (const ev of events) {
+    const key = ev.created_at.slice(0, 10);
+    const bucket = buckets.get(key);
+    if (!bucket) continue;
+    bucket.total += 1;
+    if (ev.type === "comment.detected") bucket.detected += 1;
+    else if (ev.type === "reply.generate") bucket.generated += 1;
+    else if (ev.type === "reply.publish") {
+      bucket.published += 1;
+      // Channel-wise publishes come from the same real event rows.
+      if (ev.channel_id) {
+        channelPublishCounts.set(
+          ev.channel_id,
+          (channelPublishCounts.get(ev.channel_id) ?? 0) + 1
+        );
+      }
+    }
+  }
+  const daily = dayKeys.map((k) => buckets.get(k)!);
+
+  /* ── Channel-wise activity (real comment rows + publish events) ───────── */
+  const channels = await listChannels(userId);
+  const inRange = (iso: string) => fromMs == null || Date.parse(iso) >= fromMs;
+  const channelAgg = new Map<
+    string,
+    { comments: number; replied: number; skipped: number }
+  >();
+  for (const c of comments) {
+    if (c.preview || !c.channel_id || !inRange(c.created_at)) continue;
+    const agg = channelAgg.get(c.channel_id) ?? { comments: 0, replied: 0, skipped: 0 };
+    agg.comments += 1;
+    if (c.status === "replied") agg.replied += 1;
+    if (c.status === "skipped") agg.skipped += 1;
+    channelAgg.set(c.channel_id, agg);
+  }
+  const channelRows: AnalyticsChannelRow[] = channels
+    .map((ch) => {
+      const agg = channelAgg.get(ch.id) ?? { comments: 0, replied: 0, skipped: 0 };
+      return {
+        channelId: ch.id,
+        title: ch.title,
+        comments: agg.comments,
+        replied: agg.replied,
+        skipped: agg.skipped,
+        published: channelPublishCounts.get(ch.id) ?? 0,
+      };
+    })
+    .filter((row) => row.comments > 0 || row.published > 0)
+    .sort((a, b) => b.comments + b.published - (a.comments + a.published));
+
+  /* ── Most active videos (real comment rows) ───────────────────────────── */
+  const videoAgg = new Map<string, { title: string; comments: number; replied: number }>();
+  for (const c of comments) {
+    if (c.preview || !c.video_id || !inRange(c.created_at)) continue;
+    const agg = videoAgg.get(c.video_id) ?? { title: c.video_title || c.video_id, comments: 0, replied: 0 };
+    agg.comments += 1;
+    if (c.status === "replied") agg.replied += 1;
+    videoAgg.set(c.video_id, agg);
+  }
+  const videos: AnalyticsVideoRow[] = [...videoAgg.entries()]
+    .map(([videoId, agg]) => ({ videoId, ...agg }))
+    .sort((a, b) => b.comments - a.comments)
+    .slice(0, 10);
+
+  return {
+    rangeDays: days,
+    from: fromIso,
+    totals: { commentsSynced, aiReplies, published, pending, skipped, failedPublishes },
+    daily,
+    channels: channelRows,
+    videos,
+    truncated,
+  };
 }
