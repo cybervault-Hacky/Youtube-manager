@@ -135,11 +135,17 @@ interface AiKeyRow {
 
 interface PersonalityRow {
   user_id: string;
+  channel_id: string | null;
+  preset: Personality["preset"];
   warmth: number;
   humor: number;
   formality: number;
   language: string;
   emoji_policy: Personality["emojiPolicy"];
+  auto_language: boolean;
+  casual_slang: boolean;
+  avoid_repetitive: boolean;
+  reply_length: Personality["replyLength"];
   signature: string;
   custom_instructions: string;
   updated_at: string;
@@ -1291,50 +1297,97 @@ export async function touchAiKey(userId: string, keyId: string): Promise<void> {
 function mapPersonality(row: PersonalityRow): Personality {
   return {
     userId: row.user_id,
+    channelId: row.channel_id ?? null,
+    preset: row.preset ?? "custom",
     warmth: row.warmth,
     humor: row.humor,
     formality: row.formality,
     language: row.language,
     emojiPolicy: row.emoji_policy,
+    autoLanguage: row.auto_language ?? true,
+    casualSlang: row.casual_slang ?? false,
+    avoidRepetitive: row.avoid_repetitive ?? true,
+    replyLength: row.reply_length ?? "medium",
     signature: row.signature,
     customInstructions: row.custom_instructions,
     updatedAt: row.updated_at,
   };
 }
 
-export async function getPersonality(userId: string): Promise<Personality> {
+/**
+ * Resolves the personality for a scope: a channel's override when it
+ * exists, otherwise the account default, otherwise built-in defaults.
+ * Reply generation passes the comment's channel so each channel can sound
+ * different while sharing one account profile.
+ */
+export async function getPersonality(
+  userId: string,
+  channelId?: string | null
+): Promise<Personality> {
   const supabase = await db();
+
+  if (channelId) {
+    const { data: override, error: oErr } = await supabase
+      .from("ai_personalities")
+      .select("*")
+      .eq("user_id", userId)
+      .eq("channel_id", channelId)
+      .maybeSingle();
+    if (oErr) throw mapError(oErr);
+    if (override) return mapPersonality(override as PersonalityRow);
+  }
+
+  // Fallback is ALWAYS the account-default row (channel_id IS NULL) — the
+  // override branch above already handled the channel-scoped lookup.
   const { data, error } = await supabase
     .from("ai_personalities")
     .select("*")
     .eq("user_id", userId)
+    .is("channel_id", null)
     .maybeSingle();
   if (error) throw mapError(error);
-  return data ? mapPersonality(data as PersonalityRow) : defaultPersonality(userId);
+  // Built-in fallback is always the ACCOUNT default shape (channelId null)
+  // — an unsaved channel must not report itself as an override.
+  return data ? mapPersonality(data as PersonalityRow) : defaultPersonality(userId, null);
 }
 
 export async function savePersonality(p: Personality): Promise<void> {
   const supabase = await db();
+  const channelId = p.channelId ?? null;
   const row = {
+    channel_id: channelId,
+    preset: p.preset,
     warmth: p.warmth,
     humor: p.humor,
     formality: p.formality,
     language: p.language,
     emoji_policy: p.emojiPolicy,
+    auto_language: p.autoLanguage,
+    casual_slang: p.casualSlang,
+    avoid_repetitive: p.avoidRepetitive,
+    reply_length: p.replyLength,
     signature: p.signature,
     custom_instructions: p.customInstructions,
   };
-  const { data: existing } = await supabase
+
+  let existingQuery = supabase
     .from("ai_personalities")
     .select("user_id")
-    .eq("user_id", p.userId)
-    .maybeSingle();
+    .eq("user_id", p.userId);
+  existingQuery = channelId
+    ? existingQuery.eq("channel_id", channelId)
+    : existingQuery.is("channel_id", null);
+  const { data: existing } = await existingQuery.maybeSingle();
 
   if (existing) {
-    const { error } = await supabase
+    let updateQuery = supabase
       .from("ai_personalities")
       .update(row)
       .eq("user_id", p.userId);
+    updateQuery = channelId
+      ? updateQuery.eq("channel_id", channelId)
+      : updateQuery.is("channel_id", null);
+    const { error } = await updateQuery;
     if (error) throw mapError(error);
   } else {
     const { error } = await supabase
@@ -1342,6 +1395,22 @@ export async function savePersonality(p: Personality): Promise<void> {
       .insert({ user_id: p.userId, ...row });
     if (error) throw mapError(error);
   }
+}
+
+/** Removes a channel override so the channel falls back to the default. */
+export async function deleteChannelPersonality(
+  userId: string,
+  channelId: string
+): Promise<boolean> {
+  const supabase = await db();
+  const { data, error } = await supabase
+    .from("ai_personalities")
+    .delete()
+    .eq("user_id", userId)
+    .eq("channel_id", channelId)
+    .select("user_id");
+  if (error) throw mapError(error);
+  return (data ?? []).length > 0;
 }
 
 /* ── Automation ─────────────────────────────────────────────────────────── */

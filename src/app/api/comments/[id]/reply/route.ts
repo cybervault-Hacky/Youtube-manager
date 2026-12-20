@@ -102,7 +102,9 @@ export async function POST(
       let text: string;
       let usedKey: (typeof keys)[number];
       try {
-        const personality = await getPersonality(user.id);
+        // Channel-scoped personality: this channel's override wins over the
+        // account default, so each channel can sound different.
+        const personality = await getPersonality(user.id, comment.channelId);
         const generated = await aiGenerateForUser({
           userId: user.id,
           keyId: key.id,

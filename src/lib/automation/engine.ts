@@ -329,10 +329,11 @@ async function handleProcessComment(
   const mode = modeOf(automation);
   const willPublish = mode === "automatic" && action === "auto";
 
-  // 4) Generate the draft with the user's personality + AI key.
+  // 4) Generate the draft with the channel's personality (override →
+  // account default) + AI key.
   let text: string;
   try {
-    const personality = await getPersonality(userId);
+    const personality = await getPersonality(userId, comment.channelId);
     const generated = await aiGenerateForUser({
       userId,
       keyId: key.id,

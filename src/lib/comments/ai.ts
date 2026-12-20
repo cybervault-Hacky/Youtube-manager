@@ -103,8 +103,14 @@ export function buildReplyUserPrompt(
     );
   }
 
+  const maxChars =
+    personality?.replyLength === "short"
+      ? 120
+      : personality?.replyLength === "detailed"
+        ? 600
+        : 280;
   lines.push(
-    "Write a single reply under 500 characters in the creator's voice. No quotes, no preamble."
+    `Write a single reply under ${maxChars} characters in the creator's voice. No quotes, no preamble.`
   );
   return lines.join("\n");
 }

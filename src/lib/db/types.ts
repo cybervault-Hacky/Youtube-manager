@@ -142,6 +142,7 @@ export type ActivityType =
   | "ai_key.remove"
   | "ai_key.test"
   | "personality.update"
+  | "personality.preview"
   | "automation.update"
   | "reply.generate"
   | "reply.regenerate"
@@ -177,13 +178,34 @@ export interface AppNotification {
   createdAt: string;
 }
 
+/** One-tap starting points; every preset is fully editable afterwards. */
+export type PersonalityPreset =
+  | "friendly"
+  | "funny"
+  | "professional"
+  | "casual"
+  | "custom";
+
+/** How long AI replies should be. */
+export type ReplyLength = "short" | "medium" | "detailed";
+
 export interface Personality {
   userId: string;
+  /** null = account default; a channel id = override scoped to that channel. */
+  channelId: string | null;
+  preset: PersonalityPreset;
   warmth: number;
   humor: number;
   formality: number;
   language: string;
   emojiPolicy: "never" | "occasional" | "frequent";
+  /** Mirror the comment's language instead of forcing `language`. */
+  autoLanguage: boolean;
+  /** Allow natural casual slang in replies. */
+  casualSlang: boolean;
+  /** Forbid canned/repeated phrasing across replies. */
+  avoidRepetitive: boolean;
+  replyLength: ReplyLength;
   signature: string;
   customInstructions: string;
   updatedAt: string;

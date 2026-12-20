@@ -154,6 +154,8 @@ export function createStubAI() {
           keyInHeader: rawAuth.startsWith("Bearer "),
           keyInQuery: url.search.includes(key) && key.length > 0,
           model: body.model,
+          // Prompt halves for prompt-content assertions (tests only).
+          ...promptParts(body),
         });
         if (writeError(res, "openai", verdict)) return;
         return json(res, 200, {
@@ -192,6 +194,7 @@ export function createStubAI() {
           keyInHeader: Boolean(headerKey),
           keyInQuery: Boolean(queryKey), // must stay FALSE — keys never in URLs
           model,
+          ...promptParts(body),
         });
         if (writeError(res, "google", verdict)) return;
         return json(res, 200, {
@@ -217,6 +220,7 @@ export function createStubAI() {
           keyInHeader: Boolean(req.headers["x-api-key"]),
           keyInQuery: url.search.includes(key) && key.length > 0,
           model: body.model,
+          ...promptParts(body),
         });
         if (writeError(res, "anthropic", verdict)) return;
         return json(res, 200, {

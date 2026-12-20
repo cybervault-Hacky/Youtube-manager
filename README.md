@@ -99,7 +99,9 @@ never a silent failure or mock session.
 | Overview             | Live stats, activity chart, sentiment donut, setup checklist        |
 | My YouTube Channels  | Google OAuth connect flow, manual add, remove                       |
 | Comment Manager      | YouTube comment sync, 7-class AI triage, approval-queue workflow    |
-| AI Personality       | Warmth/humor/formality sliders, emoji policy, custom instructions   |
+| AI Personality       | Presets (friendly/funny/professional/casual/custom), reply length,  |
+|                      | emoji, language + auto-detect, slang/variety toggles, per-channel   |
+|                      | profiles, and a REAL live AI reply preview                          |
 | Automation Settings  | Live engine status, emergency stop, mode selector, category rules,  |
 |                      | sync interval, min delay, retries, caps, quiet hours                |
 | Analytics            | Live activity metrics + clearly-labelled sample engagement previews |
@@ -113,7 +115,9 @@ Google sign-in, password reset), channels (add/remove/disconnect), comments
 (YouTube Data API sync with pagination, server-side search/filter, AI 7-class
 classification, draft/approve/reject/publish reply workflow with duplicate
 guards, AI reply generation and YouTube reply posting with auto token refresh),
-AI keys, personality, automation (settings + live status, `POST /tick` engine
+AI keys, personality (scoped GET/PUT/DELETE per account + per channel, and
+`POST /api/personality/preview` — a real, unsaved AI generation with the
+current settings), automation (settings + live status, `POST /tick` engine
 run, `POST /emergency` kill switch), per-channel engine switch (`PATCH
 /api/channels/[id]`), activity, notifications, account
 (profile/password/deletion), YouTube OAuth URL/callback/config.
@@ -131,6 +135,12 @@ run, `POST /emergency` kill switch), per-channel engine switch (`PATCH
   comment threads through the official Data API and stores exactly what Google returned;
   quota exhaustion, disabled comments and revoked grants are reported verbatim. Replies are
   never published during AI generation unless automatic mode is explicitly enabled.
+- **Personality settings are real and scoped.** Profiles are stored per user and
+  per channel (channel override → account default → built-in), every generation
+  path compiles them into the system prompt — and the live preview calls the
+  actual AI provider with your key, saving and publishing nothing. Safety rules
+  (no spam, no abusive content, no invented facts) are unconditional in every
+  prompt and cannot be toggled off.
 - **The automation engine is a real background job queue.** Sync/classify/draft/publish
   work runs as durable `automation_jobs` rows drained by a server-side scheduler
   (`src/instrumentation.ts`) — never browser timers, so closing a tab cannot pause or
@@ -189,7 +199,7 @@ supabase/migrations/*.sql   # schema + RLS policies (the source of truth)
 ## Testing
 
 ```bash
-npm test                    # runs all six suites below
+npm test                    # runs all seven suites below
 npm run test:rls            # PGlite: applies the real migrations, impersonates
                             # two users + anon, and asserts cross-user isolation,
                             # anon denial, and plaintext-rejection CHECKs
@@ -210,6 +220,9 @@ npm run test:automation     # background engine: scheduled sync → classify →
                             # queue, emergency stop, explicit auto-publish opt-in,
                             # min delay / caps / category rules / per-channel switch,
                             # AI retry exhaustion + surfaced errors, status HTML
+npm run test:personality    # per-user/per-channel personality scoping, presets,
+                            # reply settings, REAL live preview prompt content
+                            # (safety + language + length rules), honest errors
 ```
 
 The suites run against a real hosted project automatically when
@@ -225,7 +238,7 @@ npm run dev        # development server
 npm run build      # production build (type-checks)
 npm run start      # serve the production build
 npm run typecheck  # tsc --noEmit
-npm test           # all suites (RLS + auth + YouTube OAuth + AI + comments + automation)
+npm test           # all suites (RLS + auth + YouTube OAuth + AI + comments + automation + personality)
 ```
 
 ## License
