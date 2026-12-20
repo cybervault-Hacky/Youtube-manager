@@ -20,6 +20,7 @@ export async function GET(req: Request): Promise<NextResponse> {
     const result = await listCommentsPage(user.id, {
       status: url.searchParams.get("status") ?? undefined,
       classification: url.searchParams.get("classification") ?? undefined,
+      replyStatus: url.searchParams.get("replyStatus") ?? undefined,
       channelId: url.searchParams.get("channelId") ?? undefined,
       q: url.searchParams.get("q") ?? undefined,
       page: Number.isFinite(page) ? page : 1,

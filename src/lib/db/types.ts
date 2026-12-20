@@ -32,6 +32,10 @@ export interface Channel {
   subscribersHidden: boolean;
   source: "oauth" | "manual";
   status: "connected" | "pending";
+  /** False = the engine never syncs or replies on this channel. */
+  automationEnabled: boolean;
+  /** Last successful comment sync (engine schedules re-syncs from here). */
+  lastSyncedAt: string | null;
   connectedAt: string;
   avatarHue: number;
 }
@@ -90,6 +94,8 @@ export interface CommentReply {
   model: string;
   createdAt: string;
   status: ReplyStatus;
+  /** engine = drafted by the automation engine, manual = created by a human. */
+  source?: "manual" | "engine";
   /** YouTube comment id of OUR published reply — set once, never twice. */
   publishedReplyId?: string | null;
 }
@@ -118,6 +124,8 @@ export interface CommentRecord {
   /** Replies already present on the thread, fetched from YouTube during sync. */
   existingReplies?: ExistingReply[];
   syncedAt?: string | null;
+  /** AI generation attempts the engine has spent on this comment. */
+  automationAttempts?: number;
   reply?: CommentReply;
 }
 
@@ -145,6 +153,8 @@ export type ActivityType =
   | "comment.skip"
   | "comment.sync"
   | "comment.classify"
+  | "automation.stop"
+  | "automation.resume"
   | "oauth.connect";
 
 export interface ActivityEvent {
@@ -179,6 +189,21 @@ export interface Personality {
   updatedAt: string;
 }
 
+/** Per-classification engine action: auto-publish (Mode 1), queue for
+ * approval, or never touch the comment. */
+export type CategoryAction = "auto" | "queue" | "skip";
+export type CategoryRules = Record<CommentClassification, CategoryAction>;
+
+export const CATEGORY_KEYS: CommentClassification[] = [
+  "positive",
+  "question",
+  "suggestion",
+  "negative",
+  "spam",
+  "abusive",
+  "unclear",
+];
+
 export interface AutomationSettings {
   userId: string;
   autoReply: boolean;
@@ -191,5 +216,60 @@ export interface AutomationSettings {
   quietEnd: string;
   blockedWords: string[];
   keywords: string[];
+  /** Master engine switch: background discovery + generation. */
+  engineEnabled: boolean;
+  /** Kill switch: the engine enqueues nothing and publishes nothing. */
+  emergencyStop: boolean;
+  /** What to do per classification once the AI has labelled a comment. */
+  categoryRules: CategoryRules;
+  /** Spam is never auto-published while true (drafts go to review). */
+  reviewSpam: boolean;
+  /** Abusive is never auto-published while true (drafts go to review). */
+  reviewAbusive: boolean;
+  /** Minimum seconds between engine-published replies (API pacing). */
+  minDelaySeconds: number;
+  /** Max AI generation attempts per comment before the engine gives up. */
+  maxGenerationRetries: number;
+  /** Minutes between automatic channel re-syncs. */
+  syncIntervalMinutes: number;
+  /** Preferred AI key for the engine (null = most recently created). */
+  aiKeyId: string | null;
+  /** When the engine last published a reply (drives the min-delay gap). */
+  lastPublishAt: string | null;
   updatedAt: string;
+}
+
+export type JobType = "sync_channel" | "process_comment" | "publish_reply";
+export type JobStatus = "pending" | "running" | "succeeded" | "failed";
+
+export interface AutomationJob {
+  id: string;
+  userId: string;
+  type: JobType;
+  status: JobStatus;
+  payload: Record<string, string>;
+  dedupKey: string;
+  runAfter: string;
+  attempts: number;
+  maxAttempts: number;
+  lastError: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Derived engine mode: off / Mode 2 approval queue / Mode 1 automatic. */
+export type EngineMode = "off" | "approval" | "automatic";
+
+export interface AutomationStatus {
+  mode: EngineMode;
+  engineEnabled: boolean;
+  emergencyStop: boolean;
+  queue: { pending: number; running: number; failed: number };
+  /** Most recent engine failure — surfaced verbatim in the dashboard. */
+  lastError: { type: JobType; message: string; at: string } | null;
+  recentFailures: { type: JobType; message: string; at: string }[];
+  lastTickAt: string | null;
+  scheduler: { running: boolean; intervalMs: number; startedAt: string | null };
+  /** Configuration problems worth acting on (missing key, no channel, ...). */
+  warnings: string[];
 }

@@ -238,6 +238,7 @@ async function main() {
     SUPABASE_SERVICE_ROLE_KEY: "stub-service-role-key",
     AUTH_SECRET,
     SITE_URL: APP,
+    AUTOMATION_TICK_MS: "0",
   };
 
   try {

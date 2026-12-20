@@ -1,4 +1,4 @@
-import type { AutomationSettings, Personality } from "@/lib/db/types";
+import type { AutomationSettings, CategoryRules, Personality } from "@/lib/db/types";
 
 export function defaultPersonality(userId: string): Personality {
   return {
@@ -15,6 +15,23 @@ export function defaultPersonality(userId: string): Personality {
   };
 }
 
+/**
+ * Defaults a brand-new user gets. Approval mode is the default: the engine
+ * may discover and draft, but NOTHING publishes until the user explicitly
+ * opts in to automatic mode (autoReply ON + reviewBeforeSend OFF).
+ */
+export function defaultCategoryRules(): CategoryRules {
+  return {
+    positive: "auto",
+    question: "auto",
+    suggestion: "auto",
+    negative: "queue",
+    spam: "queue",
+    abusive: "queue",
+    unclear: "queue",
+  };
+}
+
 export function defaultAutomation(userId: string): AutomationSettings {
   return {
     userId,
@@ -28,6 +45,16 @@ export function defaultAutomation(userId: string): AutomationSettings {
     quietEnd: "08:00",
     blockedWords: [],
     keywords: [],
+    engineEnabled: true,
+    emergencyStop: false,
+    categoryRules: defaultCategoryRules(),
+    reviewSpam: true,
+    reviewAbusive: true,
+    minDelaySeconds: 60,
+    maxGenerationRetries: 2,
+    syncIntervalMinutes: 15,
+    aiKeyId: null,
+    lastPublishAt: null,
     updatedAt: new Date().toISOString(),
   };
 }

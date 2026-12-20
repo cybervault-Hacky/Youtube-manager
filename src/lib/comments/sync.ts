@@ -1,6 +1,6 @@
 import "server-only";
 import { recordActivity } from "@/lib/db/activity";
-import { listChannels, upsertSyncedComments } from "@/lib/db/queries";
+import { listChannels, touchChannelSync, upsertSyncedComments } from "@/lib/db/queries";
 import type { Channel, ExistingReply } from "@/lib/db/types";
 import {
   YouTubeApiError,
@@ -129,6 +129,39 @@ export async function syncAllComments(
   return { results, totals, quotaExceeded };
 }
 
+/**
+ * Syncs ONE channel (engine entry point). Throws YouTubeAuthError /
+ * YouTubeApiError for channel-level failures so the job queue can retry
+ * with backoff; per-video problems stay in `result.notes`.
+ */
+export async function syncOneChannel(
+  userId: string,
+  channel: Channel,
+  opts: { maxVideos?: number } = {}
+): Promise<SyncChannelResult> {
+  const maxVideos = Math.min(25, Math.max(1, Math.floor(opts.maxVideos ?? 10)));
+  const result: SyncChannelResult = {
+    channelId: channel.id,
+    channelTitle: channel.title,
+    videos: 0,
+    threads: 0,
+    newComments: 0,
+    updatedComments: 0,
+    repliesFetched: 0,
+    notes: [],
+  };
+  await syncChannel(userId, channel, maxVideos, result);
+  await recordActivity(
+    userId,
+    "comment.sync",
+    `Comments synced (${result.newComments} new, ${result.updatedComments} updated)`,
+    `${channel.title} · ${result.videos} video${result.videos === 1 ? "" : "s"} · ${
+      result.threads
+    } thread${result.threads === 1 ? "" : "s"}${result.notes.length ? " · see notes" : ""}`
+  );
+  return result;
+}
+
 async function syncChannel(
   userId: string,
   channel: Channel,
@@ -143,6 +176,9 @@ async function syncChannel(
       level: "info",
       message: `${channel.title} has no uploads playlist — nothing to sync.`,
     });
+    // Nothing to do ever — record the sync anyway so the engine does not
+    // re-enqueue this channel on every tick.
+    await touchChannelSync(userId, channel.id);
     return;
   }
 
@@ -225,4 +261,7 @@ async function syncChannel(
       result.repliesFetched += upserted.repliesFetched;
     }
   }
+
+  // Success — the engine schedules the next run from this timestamp.
+  await touchChannelSync(userId, channel.id);
 }

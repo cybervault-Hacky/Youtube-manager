@@ -36,7 +36,7 @@ import type {
   CommentStatus,
 } from "@/lib/db/types";
 
-type StatusFilter = "all" | CommentStatus;
+type StatusFilter = "all" | CommentStatus | "pending";
 type ClassFilter = "all" | "unclassified" | CommentClassification;
 
 interface PageData {
@@ -44,7 +44,7 @@ interface PageData {
   total: number;
   page: number;
   pageSize: number;
-  counts: { all: number; new: number; replied: number; resolved: number; skipped: number };
+  counts: { all: number; new: number; replied: number; resolved: number; skipped: number; pending: number };
 }
 
 const STATUS_LABEL: Record<CommentStatus, string> = {
@@ -142,11 +142,13 @@ export function CommentsClient({
     setLoadingList(true);
     try {
       const qs = new URLSearchParams({
-        status,
         classification,
         page: String(requestedPage),
         pageSize: String(data.pageSize),
       });
+      // "pending" is the approval queue: comments whose reply is a draft.
+      if (status === "pending") qs.set("replyStatus", "draft");
+      else qs.set("status", status);
       if (channelId) qs.set("channelId", channelId);
       if (query.trim()) qs.set("q", query.trim());
       const res = await fetch(`/api/comments?${qs.toString()}`);
@@ -466,6 +468,7 @@ export function CommentsClient({
             options={[
               { value: "all", label: `All ${data.counts.all}` },
               { value: "new", label: `New ${data.counts.new}` },
+              { value: "pending", label: `Queue ${data.counts.pending ?? 0}` },
               { value: "replied", label: `Replied ${data.counts.replied}` },
               { value: "resolved", label: `Resolved ${data.counts.resolved}` },
               { value: "skipped", label: `Skipped ${data.counts.skipped}` },
@@ -646,6 +649,9 @@ export function CommentsClient({
                             <p className="flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-wider text-zinc-500">
                               <CheckCircle2 size={11} className="text-accent-400" />
                               Your reply · {timeAgo(c.reply.createdAt)}
+                              {c.reply.source === "engine" && (
+                                <Badge tone="purple">auto-draft</Badge>
+                              )}
                               {replyMeta && (
                                 <Badge tone={replyMeta.tone}>{replyMeta.label}</Badge>
                               )}

@@ -2,18 +2,19 @@
   "name": "ai-youtube-manager",
   "version": "1.0.0",
   "private": true,
-  "description": "AI YouTube Manager — a premium SaaS platform for AI-powered YouTube comment management.",
+  "description": "AI YouTube Manager \u2014 a premium SaaS platform for AI-powered YouTube comment management.",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "node tests/rls.test.mjs && node tests/auth-flow.test.mjs && node tests/youtube-oauth.test.mjs && node tests/ai-providers.test.mjs && node tests/comments-manager.test.mjs",
+    "test": "node tests/rls.test.mjs && node tests/auth-flow.test.mjs && node tests/youtube-oauth.test.mjs && node tests/ai-providers.test.mjs && node tests/comments-manager.test.mjs && node tests/automation-engine.test.mjs",
     "test:rls": "node tests/rls.test.mjs",
     "test:auth": "node tests/auth-flow.test.mjs",
     "test:youtube": "node tests/youtube-oauth.test.mjs",
     "test:ai": "node tests/ai-providers.test.mjs",
-    "test:comments": "node tests/comments-manager.test.mjs"
+    "test:comments": "node tests/comments-manager.test.mjs",
+    "test:automation": "node tests/automation-engine.test.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

@@ -9,6 +9,7 @@ import {
   Plus,
   ShieldCheck,
   Trash2,
+  Zap,
 } from "lucide-react";
 import { Youtube } from "@/components/brand/icons";
 import { Avatar, Badge } from "@/components/ui/badge";
@@ -16,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
 import { EmptyState } from "@/components/ui/feedback";
 import { Modal } from "@/components/ui/interactive";
+import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/components/ui/toast";
 import { formatNumber } from "@/lib/utils";
 import type { Channel } from "@/lib/db/types";
@@ -45,6 +47,7 @@ export function ChannelsClient({
   const [addOpen, setAddOpen] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
 
   const [title, setTitle] = useState("");
   const [handle, setHandle] = useState("");
@@ -105,6 +108,33 @@ export function ChannelsClient({
       toast.error("Network error — please try again.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  /** Per-channel engine switch — pauses/resumes background automation. */
+  async function toggleAutomation(channel: Channel) {
+    setTogglingId(channel.id);
+    try {
+      const res = await fetch(`/api/channels/${channel.id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ automation_enabled: !channel.automationEnabled }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(data.error ?? "Could not update the channel.");
+        return;
+      }
+      toast.success(
+        channel.automationEnabled
+          ? `Automation paused for ${channel.title} — no syncs or replies.`
+          : `Automation enabled for ${channel.title}.`
+      );
+      router.refresh();
+    } catch {
+      toast.error("Network error — please try again.");
+    } finally {
+      setTogglingId(null);
     }
   }
 
@@ -254,6 +284,29 @@ export function ChannelsClient({
                 >
                   ID {ch.youtubeId}
                 </p>
+              )}
+
+              {ch.source === "oauth" && (
+                <div className="mt-4 flex items-center justify-between rounded-xl border border-white/8 bg-black/25 px-3 py-2.5">
+                  <span className="flex items-center gap-2 text-[12.5px] text-zinc-400">
+                    <Zap
+                      size={13}
+                      className={ch.automationEnabled ? "text-accent-400" : "text-zinc-600"}
+                    />
+                    {ch.automationEnabled ? "Engine syncing" : "Engine paused"}
+                    {ch.lastSyncedAt && (
+                      <span className="text-zinc-600" title={ch.lastSyncedAt}>
+                        · {new Date(ch.lastSyncedAt).toLocaleString()}
+                      </span>
+                    )}
+                  </span>
+                  <Switch
+                    checked={ch.automationEnabled}
+                    disabled={togglingId === ch.id}
+                    label={`Toggle automation for ${ch.title}`}
+                    onChange={() => void toggleAutomation(ch)}
+                  />
+                </div>
               )}
 
               <div className="mt-4 flex items-center justify-between border-t border-white/8 pt-3.5">

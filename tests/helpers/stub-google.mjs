@@ -390,6 +390,8 @@ export function createStubGoogle() {
       accessTokens,
       revoked,
       commentsPosted,
+      /** Mutable thread fixtures — tests push fresh comments here. */
+      THREADS,
       get failChannels() {
         return failChannels;
       },

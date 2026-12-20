@@ -1,8 +1,52 @@
 import { NextResponse } from "next/server";
 import { recordActivity } from "@/lib/db/activity";
-import { handleApiError, isUser, requireApiUser } from "@/lib/api";
-import { deleteChannel, findChannel, getChannelTokens } from "@/lib/db/queries";
+import { fail, handleApiError, isUser, readJson, requireApiUser } from "@/lib/api";
+import {
+  deleteChannel,
+  findChannel,
+  getChannelTokens,
+  setChannelAutomation,
+} from "@/lib/db/queries";
 import { getYouTubeConfig, revokeToken } from "@/lib/youtube/oauth";
+
+/**
+ * PATCH /api/channels/[id] — per-channel engine switch.
+ *
+ * { automation_enabled: boolean } — false makes the background engine skip
+ * this channel entirely (no syncs, no drafts, no publishes); its queued
+ * jobs re-check this at execution time and end quietly. Manual actions
+ * (Sync now, manual replies) are unaffected.
+ */
+export async function PATCH(
+  req: Request,
+  ctx: { params: Promise<{ id: string }> }
+): Promise<NextResponse> {
+  try {
+    const user = await requireApiUser();
+    if (!isUser(user)) return user;
+    const { id } = await ctx.params;
+
+    const body = await readJson<{ automation_enabled?: boolean }>(req);
+    if (typeof body.automation_enabled !== "boolean") {
+      return fail(400, "Send { automation_enabled: true|false }.");
+    }
+
+    const channel = await setChannelAutomation(user.id, id, body.automation_enabled);
+    if (!channel) return fail(404, "Channel not found.");
+
+    await recordActivity(
+      user.id,
+      "automation.update",
+      body.automation_enabled
+        ? `Automation enabled for ${channel.title}`
+        : `Automation disabled for ${channel.title}`,
+      "Per-channel engine switch"
+    );
+    return NextResponse.json({ channel });
+  } catch (err) {
+    return handleApiError(err);
+  }
+}
 
 /**
  * Disconnect a channel: revokes our Google grant (best effort, so the token

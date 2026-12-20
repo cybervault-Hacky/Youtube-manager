@@ -211,6 +211,7 @@ async function main() {
     SUPABASE_SERVICE_ROLE_KEY: "stub-service-role-key",
     AUTH_SECRET,
     SITE_URL: APP,
+    AUTOMATION_TICK_MS: "0",
     OPENAI_BASE_URL: `http://127.0.0.1:${AI_STUB_PORT}`,
     GEMINI_BASE_URL: `http://127.0.0.1:${AI_STUB_PORT}`,
     ANTHROPIC_BASE_URL: `http://127.0.0.1:${AI_STUB_PORT}`,

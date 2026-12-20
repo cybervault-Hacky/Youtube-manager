@@ -230,6 +230,7 @@ async function main() {
       : "stub-service-role-key",
     AUTH_SECRET: "auth-flow-test-secret-0123456789abcdef",
     SITE_URL: APP,
+    AUTOMATION_TICK_MS: "0",
   };
 
   try {

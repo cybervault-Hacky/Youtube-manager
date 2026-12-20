@@ -7,8 +7,10 @@ import { getServiceRoleConfig } from "./config";
  *
  * SECURITY: this module imports `server-only` — any attempt to bundle it into
  * client-side code fails the build. The service-role key bypasses Row Level
- * Security, so it is used strictly for account deletion (auth.admin) on the
- * server. Never log the key, never return it from an API response.
+ * Security, so it is used only on the server for account deletion
+ * (auth.admin) and for enumerating which users' automation engines are due
+ * (every job write is then scoped to exactly one user). Never log the key,
+ * never return it from an API response.
  */
 export function createAdminClient() {
   const config = getServiceRoleConfig();

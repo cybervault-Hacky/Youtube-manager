@@ -2,20 +2,24 @@ import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { buildPreviewComments } from "@/lib/preview";
 import { decrypt, encrypt } from "@/lib/crypto";
-import { defaultAutomation, defaultPersonality } from "@/lib/db/defaults";
+import { defaultAutomation, defaultCategoryRules, defaultPersonality } from "@/lib/db/defaults";
 import type {
   ActivityEvent,
   ActivityType,
   AiKey,
   AppNotification,
+  AutomationJob,
   AutomationSettings,
   Channel,
+  CategoryRules,
   CommentClassification,
   CommentRecord,
   CommentReply,
   CommentStatus,
   EncryptedBlob,
   ExistingReply,
+  JobStatus,
+  JobType,
   Personality,
   ProviderId,
   ReplyStatus,
@@ -68,6 +72,8 @@ interface ChannelRow {
   subscribers_hidden: boolean;
   source: "oauth" | "manual";
   status: "connected" | "pending";
+  automation_enabled: boolean;
+  last_synced_at: string | null;
   avatar_hue: number;
   connected_at: string;
 }
@@ -94,6 +100,7 @@ interface CommentRow {
   classified_at: string | null;
   existing_replies: ExistingReply[];
   synced_at: string | null;
+  automation_attempts: number;
 }
 
 interface ReplyRow {
@@ -104,6 +111,7 @@ interface ReplyRow {
   model: string;
   text: string;
   status: ReplyStatus;
+  source: "manual" | "engine";
   published_reply_id: string | null;
   sent: boolean;
   created_at: string;
@@ -149,6 +157,16 @@ interface AutomationRow {
   quiet_end: string;
   blocked_words: string[];
   keywords: string[];
+  engine_enabled: boolean;
+  emergency_stop: boolean;
+  category_rules: CategoryRules;
+  review_spam: boolean;
+  review_abusive: boolean;
+  min_delay_seconds: number;
+  max_generation_retries: number;
+  sync_interval_minutes: number;
+  ai_key_id: string | null;
+  last_publish_at: string | null;
   updated_at: string;
 }
 
@@ -211,6 +229,9 @@ export async function ensureProfile(input: {
   email: string;
   name?: string;
 }): Promise<User | null> {
+  // Seed the automation row alongside the profile so every account is
+  // visible to the background scheduler (safe approval-mode defaults).
+  await ensureAutomationRow(input.id);
   const existing = await getProfile(input.id);
   if (existing) {
     if (input.name && !existing.name) {
@@ -269,6 +290,8 @@ function mapChannel(row: ChannelRow): Channel {
     subscribersHidden: row.subscribers_hidden ?? false,
     source: row.source,
     status: row.status,
+    automationEnabled: row.automation_enabled ?? true,
+    lastSyncedAt: row.last_synced_at ?? null,
     connectedAt: row.connected_at,
     avatarHue: row.avatar_hue,
   };
@@ -534,6 +557,7 @@ function mapComment(row: CommentRow, reply?: CommentReply): CommentRecord {
     classifiedAt: row.classified_at ?? null,
     existingReplies: Array.isArray(row.existing_replies) ? row.existing_replies : [],
     syncedAt: row.synced_at ?? null,
+    automationAttempts: row.automation_attempts ?? 0,
     reply,
   };
 }
@@ -564,6 +588,7 @@ async function attachReplies(userId: string, comments: CommentRecord[]): Promise
         model: row.model,
         createdAt: row.created_at,
         status: row.status ?? "draft",
+        source: row.source ?? "manual",
         publishedReplyId: row.published_reply_id ?? null,
       },
     };
@@ -715,8 +740,16 @@ export interface SyncedCommentInput {
 export async function upsertSyncedComments(
   userId: string,
   inputs: SyncedCommentInput[]
-): Promise<{ inserted: number; updated: number; repliesFetched: number }> {
-  if (inputs.length === 0) return { inserted: 0, updated: 0, repliesFetched: 0 };
+): Promise<{
+  inserted: number;
+  updated: number;
+  repliesFetched: number;
+  /** Row ids of newly inserted comments — the engine enqueues these. */
+  insertedIds: string[];
+}> {
+  if (inputs.length === 0) {
+    return { inserted: 0, updated: 0, repliesFetched: 0, insertedIds: [] };
+  }
   const supabase = await db();
 
   const ytIds = inputs.map((i) => i.youtubeCommentId);
@@ -770,10 +803,12 @@ export async function upsertSyncedComments(
   }
 
   let inserted = 0;
+  const insertedIds: string[] = [];
   if (toInsert.length > 0) {
     const { data, error } = await supabase.from("comments").insert(toInsert).select("id");
     if (error) throw mapError(error);
     inserted = (data ?? []).length;
+    for (const row of (data ?? []) as { id: string }[]) insertedIds.push(row.id);
   }
 
   for (const update of toUpdate) {
@@ -785,7 +820,7 @@ export async function upsertSyncedComments(
     if (error) throw mapError(error);
   }
 
-  return { inserted, updated: toUpdate.length, repliesFetched };
+  return { inserted, updated: toUpdate.length, repliesFetched, insertedIds };
 }
 
 /** Persists the AI classification for one comment. */
@@ -834,10 +869,17 @@ async function findActiveReplyRow(
 export async function saveDraftReply(
   userId: string,
   commentId: string,
-  reply: { text: string; provider: ProviderId | "manual"; model: string }
+  reply: {
+    text: string;
+    provider: ProviderId | "manual";
+    model: string;
+    /** Who wrote it — the engine tags its own drafts for the queue UI. */
+    source?: "manual" | "engine";
+  }
 ): Promise<CommentRecord | null> {
   const supabase = await db();
   const active = await findActiveReplyRow(userId, commentId);
+  const source = reply.source ?? "manual";
 
   if (active && active.status !== "published") {
     const { error } = await supabase
@@ -847,6 +889,7 @@ export async function saveDraftReply(
         provider: reply.provider,
         model: reply.model,
         status: "draft",
+        source,
       })
       .eq("user_id", userId)
       .eq("id", active.id);
@@ -859,6 +902,7 @@ export async function saveDraftReply(
       model: reply.model,
       text: reply.text,
       status: "draft",
+      source,
       sent: false,
     });
     if (error) throw mapError(error);
@@ -948,6 +992,8 @@ export interface CommentPageFilter {
   q?: string;
   page?: number;
   pageSize?: number;
+  /** "draft" = the approval queue: comments whose reply awaits review. */
+  replyStatus?: string;
 }
 
 export interface CommentCounts {
@@ -956,6 +1002,8 @@ export interface CommentCounts {
   replied: number;
   resolved: number;
   skipped: number;
+  /** Comments with a draft reply waiting in the approval queue. */
+  pending: number;
 }
 
 export interface CommentPage {
@@ -987,6 +1035,25 @@ export async function listCommentsPage(
 
   if (filter.status && filter.status !== "all") query = query.eq("status", filter.status);
   if (filter.channelId) query = query.eq("channel_id", filter.channelId);
+
+  // Approval queue: restrict to comments whose reply is in that workflow
+  // state (resolved in a separate query — no cross-table or-filters).
+  if (filter.replyStatus && filter.replyStatus !== "all") {
+    const { data: replyRows, error: rqErr } = await supabase
+      .from("generated_replies")
+      .select("comment_id")
+      .eq("user_id", userId)
+      .eq("status", filter.replyStatus)
+      .limit(500);
+    if (rqErr) throw mapError(rqErr);
+    const ids = ((replyRows ?? []) as { comment_id: string }[]).map((r) => r.comment_id);
+    if (ids.length === 0) {
+      // Nothing in the queue — short-circuit to an empty page with counts.
+      return { items: [], total: 0, page, pageSize, counts: await commentCounts(userId) };
+    }
+    query = query.in("id", ids);
+  }
+
   if (filter.classification === "unclassified") {
     query = query.is("classification", null);
   } else if (filter.classification && filter.classification !== "all") {
@@ -1021,12 +1088,13 @@ export async function listCommentsPage(
     return n ?? 0;
   };
 
-  const [all, fresh, replied, resolved, skipped] = await Promise.all([
+  const [all, fresh, replied, resolved, skipped, pending] = await Promise.all([
     countStatus(),
     countStatus("new"),
     countStatus("replied"),
     countStatus("resolved"),
     countStatus("skipped"),
+    countDraftReplies(userId),
   ]);
 
   return {
@@ -1034,8 +1102,44 @@ export async function listCommentsPage(
     total: count ?? items.length,
     page,
     pageSize,
-    counts: { all, new: fresh, replied, resolved, skipped },
+    counts: { all, new: fresh, replied, resolved, skipped, pending },
   };
+}
+
+/** Head count of draft replies (approval queue depth). */
+export async function countDraftReplies(userId: string): Promise<number> {
+  const supabase = await db();
+  const { count, error } = await supabase
+    .from("generated_replies")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .eq("status", "draft");
+  if (error) throw mapError(error);
+  return count ?? 0;
+}
+
+/** All status counts in one place (used by the queue short-circuit path). */
+async function commentCounts(userId: string): Promise<CommentCounts> {
+  const supabase = await db();
+  const head = async (status?: CommentStatus): Promise<number> => {
+    let q = supabase
+      .from("comments")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", userId);
+    if (status) q = q.eq("status", status);
+    const { count, error } = await q;
+    if (error) throw mapError(error);
+    return count ?? 0;
+  };
+  const [all, fresh, replied, resolved, skipped, pending] = await Promise.all([
+    head(),
+    head("new"),
+    head("replied"),
+    head("resolved"),
+    head("skipped"),
+    countDraftReplies(userId),
+  ]);
+  return { all, new: fresh, replied, resolved, skipped, pending };
 }
 
 /** Published replies today (UTC) — enforces the daily automation cap. */
@@ -1255,6 +1359,16 @@ function mapAutomation(row: AutomationRow): AutomationSettings {
     quietEnd: row.quiet_end,
     blockedWords: row.blocked_words ?? [],
     keywords: row.keywords ?? [],
+    engineEnabled: row.engine_enabled ?? true,
+    emergencyStop: row.emergency_stop ?? false,
+    categoryRules: { ...defaultCategoryRules(), ...(row.category_rules ?? {}) },
+    reviewSpam: row.review_spam ?? true,
+    reviewAbusive: row.review_abusive ?? true,
+    minDelaySeconds: row.min_delay_seconds ?? 60,
+    maxGenerationRetries: row.max_generation_retries ?? 2,
+    syncIntervalMinutes: row.sync_interval_minutes ?? 15,
+    aiKeyId: row.ai_key_id ?? null,
+    lastPublishAt: row.last_publish_at ?? null,
     updatedAt: row.updated_at,
   };
 }
@@ -1283,6 +1397,16 @@ export async function saveAutomation(a: AutomationSettings): Promise<void> {
     quiet_end: a.quietEnd,
     blocked_words: a.blockedWords,
     keywords: a.keywords,
+    engine_enabled: a.engineEnabled,
+    // NOTE: emergency_stop is managed only via POST /api/automation/emergency
+    // (audited kill switch), and last_publish_at only by the engine itself.
+    category_rules: a.categoryRules,
+    review_spam: a.reviewSpam,
+    review_abusive: a.reviewAbusive,
+    min_delay_seconds: a.minDelaySeconds,
+    max_generation_retries: a.maxGenerationRetries,
+    sync_interval_minutes: a.syncIntervalMinutes,
+    ai_key_id: a.aiKeyId,
   };
   const { data: existing } = await supabase
     .from("automation_rules")
@@ -1301,6 +1425,49 @@ export async function saveAutomation(a: AutomationSettings): Promise<void> {
       .from("automation_rules")
       .insert({ user_id: a.userId, ...row });
     if (error) throw mapError(error);
+  }
+}
+
+/**
+ * Ensures the per-user automation_rules row exists (registration seeds it;
+ * this is the belt-and-braces path for older accounts and first runs).
+ * All engine columns come from the migration defaults = approval mode.
+ */
+export async function ensureAutomationRow(userId: string): Promise<void> {
+  const supabase = await db();
+  const { data: existing } = await supabase
+    .from("automation_rules")
+    .select("user_id")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (existing) return;
+  const d = defaultAutomation(userId);
+  const { error } = await supabase.from("automation_rules").insert({
+    user_id: userId,
+    auto_reply: d.autoReply,
+    auto_resolve: d.autoResolve,
+    review_before_send: d.reviewBeforeSend,
+    sentiment_threshold: d.sentimentThreshold,
+    max_replies_per_day: d.maxRepliesPerDay,
+    quiet_hours_enabled: d.quietHoursEnabled,
+    quiet_start: d.quietStart,
+    quiet_end: d.quietEnd,
+    blocked_words: d.blockedWords,
+    keywords: d.keywords,
+    engine_enabled: d.engineEnabled,
+    emergency_stop: d.emergencyStop,
+    category_rules: d.categoryRules,
+    review_spam: d.reviewSpam,
+    review_abusive: d.reviewAbusive,
+    min_delay_seconds: d.minDelaySeconds,
+    max_generation_retries: d.maxGenerationRetries,
+    sync_interval_minutes: d.syncIntervalMinutes,
+    ai_key_id: d.aiKeyId,
+    last_publish_at: d.lastPublishAt,
+  });
+  if (error) {
+    if ((error as { code?: string }).code === "23505") return; // concurrent ensure
+    throw mapError(error);
   }
 }
 
@@ -1376,4 +1543,394 @@ export async function markNotificationsRead(
   const { data, error } = await query;
   if (error) throw mapError(error);
   return (data ?? []).length;
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   Automation engine — durable job queue (DB-backed, NOT browser timers)
+   ══════════════════════════════════════════════════════════════════════ */
+
+interface JobRow {
+  id: string;
+  user_id: string;
+  type: JobType;
+  status: JobStatus;
+  payload: Record<string, string>;
+  dedup_key: string;
+  run_after: string;
+  attempts: number;
+  max_attempts: number;
+  last_error: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+function mapJob(row: JobRow): AutomationJob {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    type: row.type,
+    status: row.status,
+    payload: row.payload ?? {},
+    dedupKey: row.dedup_key,
+    runAfter: row.run_after,
+    // ?? 0 / ?? 3: rows must be well-formed even if a column was omitted
+    // (and NaN attempts would poison every backoff computation downstream).
+    attempts: row.attempts ?? 0,
+    maxAttempts: row.max_attempts ?? 3,
+    lastError: row.last_error ?? null,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+/**
+ * Enqueues a job idempotently: while a job with the same dedup_key is
+ * pending/running, another enqueue is a no-op (returns null). A failed or
+ * succeeded job does NOT block future work for the same target.
+ */
+export async function enqueueJob(
+  userId: string,
+  input: {
+    type: JobType;
+    payload: Record<string, string>;
+    dedupKey: string;
+    runAfter?: string;
+    maxAttempts?: number;
+  }
+): Promise<AutomationJob | null> {
+  const supabase = await db();
+
+  const { data: existing, error: checkErr } = await supabase
+    .from("automation_jobs")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("dedup_key", input.dedupKey)
+    .in("status", ["pending", "running"])
+    .limit(1);
+  if (checkErr) throw mapError(checkErr);
+  if ((existing ?? []).length > 0) return null;
+
+  const { data, error } = await supabase
+    .from("automation_jobs")
+    .insert({
+      user_id: userId,
+      type: input.type,
+      payload: input.payload,
+      dedup_key: input.dedupKey,
+      run_after: input.runAfter ?? new Date().toISOString(),
+      attempts: 0,
+      max_attempts: input.maxAttempts ?? 3,
+      last_error: null,
+      status: "pending",
+    })
+    .select("*")
+    .maybeSingle();
+  if (error) {
+    // 23505 = partial unique index raced with a concurrent enqueue — the
+    // other enqueue won, which is exactly what idempotency means.
+    if ((error as { code?: string }).code === "23505") return null;
+    throw mapError(error);
+  }
+  return data ? mapJob(data as JobRow) : null;
+}
+
+/**
+ * Atomically claims up to `limit` due jobs (pending, run_after <= now) by
+ * flipping them to `running` with a status='pending' guard — concurrent
+ * claimers can never take the same job twice.
+ */
+export async function claimJobs(userId: string, limit: number): Promise<AutomationJob[]> {
+  const supabase = await db();
+  const nowIso = new Date().toISOString();
+
+  const { data, error } = await supabase
+    .from("automation_jobs")
+    .select("*")
+    .eq("user_id", userId)
+    .eq("status", "pending")
+    .lte("run_after", nowIso)
+    .order("run_after", { ascending: true })
+    .limit(limit);
+  if (error) throw mapError(error);
+
+  const claimed: AutomationJob[] = [];
+  for (const row of (data ?? []) as JobRow[]) {
+    const { data: updated, error: claimErr } = await supabase
+      .from("automation_jobs")
+      .update({ status: "running", locked_at: nowIso })
+      .eq("id", row.id)
+      .eq("status", "pending")
+      .select("*")
+      .maybeSingle();
+    if (claimErr) throw mapError(claimErr);
+    if (updated) claimed.push(mapJob(updated as JobRow));
+  }
+  return claimed;
+}
+
+export async function succeedJob(userId: string, jobId: string): Promise<void> {
+  const supabase = await db();
+  const { error } = await supabase
+    .from("automation_jobs")
+    .update({ status: "succeeded", locked_at: null, last_error: null })
+    .eq("user_id", userId)
+    .eq("id", jobId);
+  if (error) throw mapError(error);
+}
+
+/**
+ * Records a failure. Retries with exponential backoff until maxAttempts,
+ * then parks the job as `failed` with its error for the dashboard to show.
+ * `terminal` fails immediately (config errors, gone resources).
+ */
+export async function failJob(
+  userId: string,
+  job: AutomationJob,
+  message: string,
+  opts: { retryAt?: string; terminal?: boolean } = {}
+): Promise<void> {
+  const supabase = await db();
+  const prev = Number.isFinite(job.attempts) && job.attempts >= 0 ? job.attempts : 0;
+  const attempts = prev + 1;
+  const maxAttempts =
+    Number.isFinite(job.maxAttempts) && job.maxAttempts >= 1 ? job.maxAttempts : 3;
+  const terminal = opts.terminal === true || attempts >= maxAttempts;
+
+  const patch: Record<string, unknown> = {
+    attempts,
+    last_error: message.slice(0, 500),
+    locked_at: null,
+    status: terminal ? "failed" : "pending",
+  };
+  if (!terminal) {
+    if (opts.retryAt) {
+      patch.run_after = opts.retryAt;
+    } else {
+      const base = Number(process.env.AUTOMATION_RETRY_BACKOFF_MS ?? 5000);
+      const delay = Math.min(60_000, (Number.isFinite(base) && base > 0 ? base : 5000) * 2 ** (attempts - 1));
+      patch.run_after = new Date(Date.now() + delay).toISOString();
+    }
+  }
+
+  const { error } = await supabase
+    .from("automation_jobs")
+    .update(patch)
+    .eq("user_id", userId)
+    .eq("id", job.id);
+  if (error) throw mapError(error);
+}
+
+/**
+ * Puts a claimed job back on the queue for a later time WITHOUT burning an
+ * attempt (emergency stop, quiet hours, daily cap, min-delay pacing).
+ */
+export async function deferJob(
+  userId: string,
+  jobId: string,
+  runAfter: string
+): Promise<void> {
+  const supabase = await db();
+  const { error } = await supabase
+    .from("automation_jobs")
+    .update({ status: "pending", run_after: runAfter, locked_at: null })
+    .eq("user_id", userId)
+    .eq("id", jobId);
+  if (error) throw mapError(error);
+}
+
+export interface JobStats {
+  pending: number;
+  running: number;
+  failed: number;
+  recentFailures: { type: JobType; message: string; at: string }[];
+}
+
+export async function jobStats(userId: string): Promise<JobStats> {
+  const supabase = await db();
+  const head = async (status: JobStatus): Promise<number> => {
+    const { count, error } = await supabase
+      .from("automation_jobs")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", userId)
+      .eq("status", status);
+    if (error) throw mapError(error);
+    return count ?? 0;
+  };
+
+  const { data: failedRows, error: failErr } = await supabase
+    .from("automation_jobs")
+    .select("*")
+    .eq("user_id", userId)
+    .eq("status", "failed")
+    .order("updated_at", { ascending: false })
+    .limit(3);
+  if (failErr) throw mapError(failErr);
+
+  const [pending, running, failed] = await Promise.all([
+    head("pending"),
+    head("running"),
+    head("failed"),
+  ]);
+
+  return {
+    pending,
+    running,
+    failed,
+    recentFailures: ((failedRows ?? []) as JobRow[]).map((r) => ({
+      type: r.type,
+      message: r.last_error ?? "Unknown engine error",
+      at: r.updated_at,
+    })),
+  };
+}
+
+/* ── Engine-side row updates ─────────────────────────────────────────────── */
+
+/** Sets the per-channel engine switch. */
+export async function setChannelAutomation(
+  userId: string,
+  channelId: string,
+  enabled: boolean
+): Promise<Channel | null> {
+  const supabase = await db();
+  const { data, error } = await supabase
+    .from("youtube_channels")
+    .update({ automation_enabled: enabled })
+    .eq("user_id", userId)
+    .eq("id", channelId)
+    .select("*")
+    .maybeSingle();
+  if (error) throw mapError(error);
+  return data ? mapChannel(data as ChannelRow) : null;
+}
+
+/** Records a successful sync time (drives the scheduled re-sync interval). */
+export async function touchChannelSync(
+  userId: string,
+  channelId: string,
+  at = new Date().toISOString()
+): Promise<void> {
+  const supabase = await db();
+  const { error } = await supabase
+    .from("youtube_channels")
+    .update({ last_synced_at: at })
+    .eq("user_id", userId)
+    .eq("id", channelId);
+  if (error) throw mapError(error);
+}
+
+/** Absolute write of the engine's AI attempt counter for a comment. */
+export async function setAutomationAttempts(
+  userId: string,
+  commentId: string,
+  attempts: number
+): Promise<void> {
+  const supabase = await db();
+  const { error } = await supabase
+    .from("comments")
+    .update({ automation_attempts: attempts })
+    .eq("user_id", userId)
+    .eq("id", commentId);
+  if (error) throw mapError(error);
+}
+
+/**
+ * Unprocessed, sync-able comments eligible for the engine: real (not
+ * preview) YouTube comments on channels the user enabled, within the AI
+ * retry budget, and without an active reply.
+ */
+export async function findEligibleNewComments(
+  userId: string,
+  opts: { channelIds: Set<string>; maxAttempts: number; limit: number }
+): Promise<CommentRecord[]> {
+  const supabase = await db();
+  const { data, error } = await supabase
+    .from("comments")
+    .select("*")
+    .eq("user_id", userId)
+    .eq("status", "new")
+    .eq("preview", false)
+    .order("published_at", { ascending: false, nullsFirst: false })
+    .limit(200);
+  if (error) throw mapError(error);
+
+  const candidates = ((data ?? []) as CommentRow[]).map((r) => mapComment(r));
+  if (candidates.length === 0) return [];
+
+  // Comments with ANY reply row (draft/approved/rejected/published) are
+  // already handled — mapComment alone cannot see replies, so ask directly.
+  const { data: replyRows, error: replyErr } = await supabase
+    .from("generated_replies")
+    .select("comment_id")
+    .eq("user_id", userId)
+    .in(
+      "comment_id",
+      candidates.map((c) => c.id)
+    );
+  if (replyErr) throw mapError(replyErr);
+  const handled = new Set(
+    ((replyRows ?? []) as { comment_id: string }[]).map((r) => r.comment_id)
+  );
+
+  return candidates
+    .filter(
+      (c) =>
+        !!c.youtubeCommentId &&
+        !!c.channelId &&
+        opts.channelIds.has(c.channelId) &&
+        (c.automationAttempts ?? 0) < opts.maxAttempts &&
+        !handled.has(c.id)
+    )
+    .slice(0, opts.limit);
+}
+
+/** Emergency stop — the audited kill switch (engine-only path). */
+export async function setEmergencyStop(
+  userId: string,
+  on: boolean
+): Promise<void> {
+  const supabase = await db();
+  const now = new Date().toISOString();
+  const { data: existing } = await supabase
+    .from("automation_rules")
+    .select("user_id")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (existing) {
+    const { error } = await supabase
+      .from("automation_rules")
+      .update({ emergency_stop: on, updated_at: now })
+      .eq("user_id", userId);
+    if (error) throw mapError(error);
+  } else {
+    const { error } = await supabase
+      .from("automation_rules")
+      .insert({ user_id: userId, emergency_stop: on, updated_at: now });
+    if (error) throw mapError(error);
+  }
+}
+
+/** Engine write of last_publish_at (min-delay pacing input). */
+export async function touchAutomationLastPublish(
+  userId: string,
+  at = new Date().toISOString()
+): Promise<void> {
+  const supabase = await db();
+  const { data: existing } = await supabase
+    .from("automation_rules")
+    .select("user_id")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (existing) {
+    const { error } = await supabase
+      .from("automation_rules")
+      .update({ last_publish_at: at, updated_at: at })
+      .eq("user_id", userId);
+    if (error) throw mapError(error);
+  } else {
+    const { error } = await supabase
+      .from("automation_rules")
+      .insert({ user_id: userId, last_publish_at: at, updated_at: at });
+    if (error) throw mapError(error);
+  }
 }

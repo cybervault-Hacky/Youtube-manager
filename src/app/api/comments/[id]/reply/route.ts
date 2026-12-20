@@ -19,6 +19,7 @@ import {
 import type { CommentRecord } from "@/lib/db/types";
 import { postYouTubeReply } from "@/lib/youtube/oauth";
 import { getFreshAccessToken, YouTubeAuthError } from "@/lib/youtube/tokens";
+import { capReached, modeOf, nextQuietEnd } from "@/lib/automation/policy";
 
 /**
  * POST /api/comments/[id]/reply
@@ -38,22 +39,6 @@ import { getFreshAccessToken, YouTubeAuthError } from "@/lib/youtube/tokens";
  * Duplicate replies are impossible: publishing checks state first and a
  * partial unique index backstops one published reply per comment.
  */
-
-function isAutomaticMode(automation: {
-  autoReply: boolean;
-  reviewBeforeSend: boolean;
-}): boolean {
-  return automation.autoReply && !automation.reviewBeforeSend;
-}
-
-function inQuietHours(start: string, end: string, now = new Date()): boolean {
-  const mins = now.getHours() * 60 + now.getMinutes();
-  const [sh, sm] = start.split(":").map(Number);
-  const [eh, em] = end.split(":").map(Number);
-  const s = sh * 60 + sm;
-  const e = eh * 60 + em;
-  return s <= e ? mins >= s && mins < e : mins >= s || mins < e;
-}
 
 /** Posts the reply to YouTube (or marks it locally for sample comments). */
 async function deliverReply(
@@ -146,9 +131,9 @@ export async function POST(
         `${PROVIDERS[usedKey.provider].label} · ${comment.author}`
       );
 
-      /* Automatic mode — explicitly enabled only (autoReply + no review). */
+      /* Automatic mode — explicitly enabled only (engine + autoReply + no review). */
       const automation = await getAutomation(user.id);
-      if (!isAutomaticMode(automation)) {
+      if (modeOf(automation) !== "automatic") {
         return NextResponse.json({
           text,
           provider: usedKey.provider,
@@ -158,7 +143,7 @@ export async function POST(
         });
       }
 
-      if (automation.quietHoursEnabled && inQuietHours(automation.quietStart, automation.quietEnd)) {
+      if (nextQuietEnd(automation)) {
         return NextResponse.json({
           text,
           provider: usedKey.provider,
@@ -170,7 +155,7 @@ export async function POST(
       }
 
       const publishedToday = await countPublishedRepliesToday(user.id);
-      if (publishedToday >= automation.maxRepliesPerDay) {
+      if (capReached(automation, publishedToday)) {
         return NextResponse.json({
           text,
           provider: usedKey.provider,

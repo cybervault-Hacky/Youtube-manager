@@ -251,6 +251,7 @@ async function main() {
     "comments",
     "generated_replies",
     "automation_rules",
+    "automation_jobs",
     "activity_logs",
     "notifications",
   ]) {

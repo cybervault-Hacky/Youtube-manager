@@ -60,8 +60,8 @@ clearly-labelled sample data).
    - paste each file in `supabase/migrations/*.sql` into the SQL editor (in order).
    They create `profiles`, `youtube_channels`, `oauth_tokens`, `ai_providers`,
    `ai_personalities`, `comments`, `generated_replies`, `automation_rules`,
-   `activity_logs`, `notifications` — all with RLS enabled and per-user policies, plus a
-   trigger that creates each user's `profiles` row on sign-up.
+   `automation_jobs`, `activity_logs`, `notifications` — all with RLS enabled and
+   per-user policies, plus a trigger that creates each user's `profiles` row on sign-up.
 3. Copy `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and
    `SUPABASE_SERVICE_ROLE_KEY` into `.env.local`.
 4. **Email sign-ups:** Authentication → Providers → Email is on by default. For local
@@ -98,9 +98,10 @@ never a silent failure or mock session.
 | -------------------- | ------------------------------------------------------------------- |
 | Overview             | Live stats, activity chart, sentiment donut, setup checklist        |
 | My YouTube Channels  | Google OAuth connect flow, manual add, remove                       |
-| Comment Manager      | YouTube comment sync, 7-class AI triage, approve/publish workflow   |
+| Comment Manager      | YouTube comment sync, 7-class AI triage, approval-queue workflow    |
 | AI Personality       | Warmth/humor/formality sliders, emoji policy, custom instructions   |
-| Automation Settings  | Review-before-send, auto-reply, caps, quiet hours, keyword gates    |
+| Automation Settings  | Live engine status, emergency stop, mode selector, category rules,  |
+|                      | sync interval, min delay, retries, caps, quiet hours                |
 | Analytics            | Live activity metrics + clearly-labelled sample engagement previews |
 | AI API Settings      | Add/remove OpenAI, Anthropic, Gemini keys (encrypted, masked)       |
 | Activity History     | Filterable audit trail of every workspace action                    |
@@ -112,7 +113,9 @@ Google sign-in, password reset), channels (add/remove/disconnect), comments
 (YouTube Data API sync with pagination, server-side search/filter, AI 7-class
 classification, draft/approve/reject/publish reply workflow with duplicate
 guards, AI reply generation and YouTube reply posting with auto token refresh),
-AI keys, personality, automation, activity, notifications, account
+AI keys, personality, automation (settings + live status, `POST /tick` engine
+run, `POST /emergency` kill switch), per-channel engine switch (`PATCH
+/api/channels/[id]`), activity, notifications, account
 (profile/password/deletion), YouTube OAuth URL/callback/config.
 
 ## Honest-by-design behaviour
@@ -128,6 +131,15 @@ AI keys, personality, automation, activity, notifications, account
   comment threads through the official Data API and stores exactly what Google returned;
   quota exhaustion, disabled comments and revoked grants are reported verbatim. Replies are
   never published during AI generation unless automatic mode is explicitly enabled.
+- **The automation engine is a real background job queue.** Sync/classify/draft/publish
+  work runs as durable `automation_jobs` rows drained by a server-side scheduler
+  (`src/instrumentation.ts`) — never browser timers, so closing a tab cannot pause or
+  duplicate automation. New users default to the approval queue; fully automatic
+  publishing requires an explicit opt-in, respects per-category rules, spam/abusive
+  review, daily caps, quiet hours and a minimum gap between replies, and every publish
+  re-checks eligibility (no duplicates, never replies to disabled/unavailable comments).
+  The emergency stop freezes all engine activity, and the dashboard shows live queue
+  depths, the scheduler state and the latest engine error verbatim.
 
 ## Project structure
 
@@ -177,7 +189,7 @@ supabase/migrations/*.sql   # schema + RLS policies (the source of truth)
 ## Testing
 
 ```bash
-npm test                    # runs all five suites below
+npm test                    # runs all six suites below
 npm run test:rls            # PGlite: applies the real migrations, impersonates
                             # two users + anon, and asserts cross-user isolation,
                             # anon denial, and plaintext-rejection CHECKs
@@ -194,6 +206,10 @@ npm run test:ai             # OpenAI/Gemini/Anthropic adapter: save/mask/test
 npm run test:comments       # YouTube comment sync (threads/replies/pagination),
                             # 7-class AI classification, approve/publish workflow,
                             # duplicate-reply guards, quota errors, activity log
+npm run test:automation     # background engine: scheduled sync → classify → draft
+                            # queue, emergency stop, explicit auto-publish opt-in,
+                            # min delay / caps / category rules / per-channel switch,
+                            # AI retry exhaustion + surfaced errors, status HTML
 ```
 
 The suites run against a real hosted project automatically when
@@ -209,7 +225,7 @@ npm run dev        # development server
 npm run build      # production build (type-checks)
 npm run start      # serve the production build
 npm run typecheck  # tsc --noEmit
-npm test           # all suites (RLS + auth + YouTube OAuth + AI + comments)
+npm test           # all suites (RLS + auth + YouTube OAuth + AI + comments + automation)
 ```
 
 ## License

@@ -219,6 +219,7 @@ async function main() {
     SUPABASE_SERVICE_ROLE_KEY: "stub-service-role-key",
     AUTH_SECRET,
     SITE_URL: APP,
+    AUTOMATION_TICK_MS: "0",
     YOUTUBE_CLIENT_ID: CLIENT_ID,
     YOUTUBE_CLIENT_SECRET: CLIENT_SECRET,
     YOUTUBE_OAUTH_TOKEN_URL: `http://127.0.0.1:${GOOGLE_STUB_PORT}/token`,
