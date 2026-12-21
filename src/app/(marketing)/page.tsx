@@ -14,6 +14,7 @@ import {
 import { AreaChart } from "@/components/charts/charts";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import MarketingCTA from "@/components/effects/MarketingCTA";
 
 const HERO_CHART = [
   { label: "Mon", value: 64 },
@@ -244,7 +245,7 @@ export default function LandingPage() {
             Bring-your-own-key AI replies for YouTube
           </div>
 
-          <h1 data-blend-cursor className="anim-fade-up mt-7 text-4xl font-semibold leading-[1.05] tracking-tight text-gradient sm:text-6xl lg:text-7xl [animation-delay:80ms]">
+          <h1 className="anim-fade-up mt-7 text-4xl font-semibold leading-[1.05] tracking-tight text-gradient sm:text-6xl lg:text-7xl [animation-delay:80ms]">
             Your YouTube Channel.
             <br />
             <span className="text-gradient-red">Your AI.</span> Your Rules.
@@ -257,10 +258,12 @@ export default function LandingPage() {
           </p>
 
           <div className="anim-fade-up mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row [animation-delay:240ms]">
-            <Link href="/register" className="btn creative-button btn-primary h-12 px-7 text-[15px]">
-              Get Started
-              <ArrowRight size={16} />
-            </Link>
+            <MarketingCTA>
+              <Link href="/register" className="btn creative-button btn-primary h-12 px-7 text-[15px]">
+                Get Started
+                <ArrowRight size={16} />
+              </Link>
+            </MarketingCTA>
             <Link href="/features" className="btn btn-secondary h-12 px-6 text-[15px]">
               See how it works
             </Link>

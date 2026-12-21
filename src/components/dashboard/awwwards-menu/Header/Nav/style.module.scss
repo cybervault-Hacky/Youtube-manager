@@ -1,0 +1,57 @@
+.nav {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  padding: 82px 34px 34px;
+  height: 100%;
+  box-sizing: border-box;
+  overflow-y: auto;
+
+  .body {
+    display: flex;
+    gap: 7px;
+    flex-direction: column;
+
+    .linkContainer {
+      perspective: 120px;
+      perspective-origin: bottom;
+    }
+
+    a {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      color: #111;
+      text-decoration: none;
+      font-size: clamp(25px, 2.35vw, 34px);
+      line-height: 1.08;
+      font-weight: 450;
+      transition: opacity 180ms ease;
+
+      &:hover { opacity: 0.63; }
+    }
+
+    .active {
+      font-weight: 650;
+    }
+
+    .badge {
+      display: inline-flex;
+      min-width: 23px;
+      height: 23px;
+      align-items: center;
+      justify-content: center;
+      padding: 0 6px;
+      border-radius: 999px;
+      background: #09090b;
+      color: #c9fd74;
+      font: 600 11px/1 ui-sans-serif, system-ui, sans-serif;
+    }
+  }
+}
+
+@media (max-width: 600px) {
+  .nav { padding: 75px 24px 24px; }
+  .nav .body { gap: 8px; }
+  .nav .body a { font-size: clamp(23px, 7vw, 30px); }
+}
