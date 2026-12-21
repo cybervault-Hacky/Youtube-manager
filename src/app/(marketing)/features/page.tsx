@@ -21,7 +21,7 @@ import { Badge } from "@/components/ui/badge";
 export const metadata: Metadata = {
   title: "Features",
   description:
-    "Unified comment inbox, AI reply drafts in your voice, automation rules with quiet hours, sentiment analytics and BYOK security — explore every feature of AI YouTube Manager.",
+    "Unified comment inbox, AI reply drafts in your voice, automation rules with quiet hours, sentiment analytics and BYOK security — explore every feature.",
 };
 
 interface Row {
@@ -153,12 +153,9 @@ export default function FeaturesPage() {
             controls.
           </p>
           <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-            <Link href="/register" className="btn btn-primary h-11 px-6">
+            <Link href="/register" className="btn creative-button btn-primary h-11 px-6">
               Get Started
               <ArrowRight size={15} />
-            </Link>
-            <Link href="/pricing" className="btn btn-secondary h-11 px-5">
-              See pricing
             </Link>
           </div>
         </div>
@@ -279,8 +276,8 @@ export default function FeaturesPage() {
           <p className="max-w-md text-sm text-zinc-500">
             Create an account, connect a channel and draft your first AI reply in minutes.
           </p>
-          <Link href="/register" className="btn btn-primary h-11 px-6">
-            Get Started free
+          <Link href="/register" className="btn creative-button btn-primary h-11 px-6">
+            Get Started
             <ArrowRight size={15} />
           </Link>
         </div>

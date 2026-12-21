@@ -4,7 +4,7 @@ import { isSupabaseConfigured } from "@/lib/supabase/config";
 
 export const metadata: Metadata = {
   title: "Sign in",
-  description: "Sign in to your AI YouTube Manager workspace.",
+  description: "Sign in to your workspace.",
 };
 
 export default async function LoginPage({

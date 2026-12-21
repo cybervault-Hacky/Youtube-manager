@@ -113,6 +113,34 @@ export async function aiTestKey(userId: string, keyId: string): Promise<KeyTestR
   }
 }
 
+/**
+ * Tests an unsaved key supplied in the request body (Add-key modal
+ * "Test connection" before saving). The key is used only in-memory for
+ * this one provider ping — it is never stored, logged, or returned.
+ * Always resolves with a safe, scrubbed message.
+ */
+export async function aiTestUnsavedKey(input: {
+  provider: ProviderId;
+  apiKey: string;
+  model: string;
+}): Promise<KeyTestResult> {
+  const testedAt = new Date().toISOString();
+  try {
+    const result = await testProviderConnection({
+      provider: input.provider,
+      apiKey: input.apiKey,
+      model: input.model,
+    });
+    return { ok: true, status: "ok", message: result.message, testedAt };
+  } catch (err) {
+    const message =
+      err instanceof AiProviderError
+        ? err.message
+        : "Unexpected error while testing the connection.";
+    return { ok: false, status: "error", message, testedAt };
+  }
+}
+
 /** Maps a classified provider failure to the HTTP status the API should use. */
 export function statusForAiError(kind: AiErrorKind): number {
   switch (kind) {

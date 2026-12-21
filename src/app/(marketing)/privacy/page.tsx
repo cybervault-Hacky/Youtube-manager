@@ -4,7 +4,7 @@ import Link from "next/link";
 export const metadata: Metadata = {
   title: "Privacy Policy",
   description:
-    "How AI YouTube Manager collects, uses, stores and protects your data — including API keys, YouTube channel access and cookies.",
+    "How the Service collects, uses, stores and protects your data — including API keys, YouTube channel access and cookies.",
 };
 
 const SECTIONS: Array<{ id: string; title: string; paragraphs: string[]; bullets?: string[] }> = [
@@ -12,7 +12,7 @@ const SECTIONS: Array<{ id: string; title: string; paragraphs: string[]; bullets
     id: "overview",
     title: "1. Overview",
     paragraphs: [
-      "This Privacy Policy explains how AI YouTube Manager (“the Service”, “we”, “us”) handles information when you create an account, connect a YouTube channel, or use the application to manage comments. By using the Service you agree to the practices described here.",
+      "This Privacy Policy explains how the Service (“we”, “us”) handles information when you create an account, connect a YouTube channel, or use the application to manage comments. By using the Service you agree to the practices described here.",
       "We designed the Service around data minimisation: we only request the information needed to operate your workspace, and we never sell personal data.",
     ],
   },

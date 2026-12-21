@@ -50,7 +50,7 @@ export async function GET(req: Request): Promise<NextResponse> {
   if (profile && (await listNotifications(data.user.id)).length === 0) {
     await notify(data.user.id, {
       type: "welcome",
-      title: "Welcome to AI YouTube Manager 🎉",
+      title: "Welcome 🎉",
       body: "Connect your first channel and add an AI API key to start managing comments.",
       href: "/dashboard/channels",
     });

@@ -110,7 +110,7 @@ export function RegisterForm({ setupNotice }: { setupNotice: boolean }) {
         Create your workspace
       </h2>
       <p className="mt-1.5 text-sm text-zinc-500">
-        Free forever on Starter — no credit card required.
+        Bring your own AI API key to start managing comments.
       </p>
 
       {setupNotice && (

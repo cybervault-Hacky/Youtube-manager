@@ -1,6 +1,4 @@
-import Link from "next/link";
 import { Check } from "lucide-react";
-import { Logo } from "@/components/brand/logo";
 
 const BULLETS = [
   "Unified inbox for every connected channel",
@@ -23,12 +21,6 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
             background: "radial-gradient(circle, rgba(96,165,250,0.22), transparent 65%)",
           }}
         />
-
-        <div className="relative px-10 pt-9">
-          <Link href="/" aria-label="AI YouTube Manager home">
-            <Logo />
-          </Link>
-        </div>
 
         <div className="relative px-10 pb-4">
           <p className="overline">Creator workspace</p>
@@ -64,14 +56,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
       {/* Form side */}
       <div className="relative flex items-center justify-center px-5 py-12 sm:px-10">
         <div aria-hidden className="glow glow-red left-1/2 top-[-140px] h-64 w-96 -translate-x-1/2 opacity-40 lg:hidden" />
-        <div className="relative w-full max-w-[420px]">
-          <div className="mb-8 lg:hidden">
-            <Link href="/" aria-label="AI YouTube Manager home">
-              <Logo />
-            </Link>
-          </div>
-          {children}
-        </div>
+        <div className="relative w-full max-w-[420px]">{children}</div>
       </div>
     </div>
   );

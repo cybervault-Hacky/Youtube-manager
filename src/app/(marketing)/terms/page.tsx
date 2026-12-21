@@ -4,7 +4,7 @@ import Link from "next/link";
 export const metadata: Metadata = {
   title: "Terms of Service",
   description:
-    "The terms that govern your use of AI YouTube Manager — accounts, acceptable use, AI output responsibilities, YouTube compliance and more.",
+    "The terms that govern your use of the Service — accounts, acceptable use, AI output responsibilities, YouTube compliance and more.",
 };
 
 const SECTIONS: Array<{ id: string; title: string; paragraphs: string[]; bullets?: string[] }> = [
@@ -12,7 +12,7 @@ const SECTIONS: Array<{ id: string; title: string; paragraphs: string[]; bullets
     id: "acceptance",
     title: "1. Acceptance of terms",
     paragraphs: [
-      "By creating an account or using AI YouTube Manager (the “Service”), you agree to be bound by these Terms of Service. If you do not agree, do not use the Service.",
+      "By creating an account or using the Service, you agree to be bound by these Terms of Service. If you do not agree, do not use the Service.",
     ],
   },
   {
@@ -62,15 +62,8 @@ const SECTIONS: Array<{ id: string; title: string; paragraphs: string[]; bullets
     ],
   },
   {
-    id: "plans",
-    title: "7. Plans, trials and billing",
-    paragraphs: [
-      "The Starter plan is free. Paid plans may be trialled for 14 days and are billed in advance, monthly or yearly. You may cancel at any time; access continues until the end of the paid period. Fees are non-refundable except where required by law.",
-    ],
-  },
-  {
     id: "warranty",
-    title: "8. Disclaimer and liability",
+    title: "7. Disclaimer and liability",
     paragraphs: [
       "The Service is provided “as is” without warranties of any kind, express or implied. To the maximum extent permitted by law, we are not liable for indirect, incidental or consequential damages, or for lost profits, data or goodwill arising from your use of the Service.",
       "Our total aggregate liability for any claim relating to the Service is limited to the amount you paid us in the twelve months preceding the claim (or $50 if you have paid nothing).",
@@ -78,28 +71,28 @@ const SECTIONS: Array<{ id: string; title: string; paragraphs: string[]; bullets
   },
   {
     id: "termination",
-    title: "9. Termination",
+    title: "8. Termination",
     paragraphs: [
       "You may delete your account at any time. We may suspend or terminate accounts that violate these Terms, create risk for other users, or where required by law. Upon termination we will delete your personal data as described in our Privacy Policy.",
     ],
   },
   {
     id: "changes",
-    title: "10. Changes to these terms",
+    title: "9. Changes to these terms",
     paragraphs: [
       "We may revise these Terms from time to time. Material changes will be announced in-app or by email. Continued use after the effective date constitutes acceptance of the revised Terms.",
     ],
   },
   {
     id: "law",
-    title: "11. Governing law",
+    title: "10. Governing law",
     paragraphs: [
       "These Terms are governed by the laws applicable at our principal place of business, without regard to conflict-of-law rules. If any provision is found unenforceable, the remaining provisions stay in effect.",
     ],
   },
   {
     id: "contact",
-    title: "12. Contact",
+    title: "11. Contact",
     paragraphs: [
       "Questions about these Terms can be raised through the project repository at github.com/cybervault-Hacky/Youtube-manager.",
     ],

@@ -7,7 +7,7 @@ import { isSupabaseConfigured } from "@/lib/supabase/config";
 
 export const metadata: Metadata = {
   title: "Choose a new password",
-  description: "Set a new password for your AI YouTube Manager account.",
+  description: "Set a new password for your account.",
 };
 
 /**

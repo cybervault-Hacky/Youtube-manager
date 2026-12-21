@@ -26,6 +26,16 @@ export interface ProviderInfo {
   defaultModel: string;
   /** Supported models the user can pick from in AI Settings. */
   models: string[];
+  /** Official page where the user generates their own API key. */
+  keyUrl: string;
+  /**
+   * Accurate, provider-specific availability note shown in AI Settings.
+   * Never claim a provider is free in general: Gemini Flash models may be
+   * available on Google's free tier where eligible, while OpenAI and
+   * Anthropic API usage generally requires billing on the user's own
+   * provider account.
+   */
+  availability: string;
 }
 
 export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
@@ -35,6 +45,9 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
     keyHint: "sk-…",
     defaultModel: "gpt-4o-mini",
     models: ["gpt-4o-mini", "gpt-4o", "gpt-4.1-mini", "gpt-4.1"],
+    keyUrl: "https://platform.openai.com/api-keys",
+    availability:
+      "OpenAI API usage generally requires billing on your OpenAI account — there is no free API tier for these models.",
   },
   anthropic: {
     id: "anthropic",
@@ -42,13 +55,19 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
     keyHint: "sk-ant-…",
     defaultModel: "claude-3-5-sonnet-latest",
     models: ["claude-3-5-sonnet-latest", "claude-3-5-haiku-latest", "claude-sonnet-4-20250514"],
+    keyUrl: "https://console.anthropic.com/settings/keys",
+    availability:
+      "Anthropic API usage generally requires billing on your Anthropic account.",
   },
   google: {
     id: "google",
     label: "Google Gemini",
     keyHint: "AIza…",
     defaultModel: "gemini-2.0-flash",
-    models: ["gemini-2.0-flash", "gemini-2.5-flash", "gemini-2.5-pro"],
+    models: ["gemini-2.0-flash", "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-pro"],
+    keyUrl: "https://aistudio.google.com/app/apikey",
+    availability:
+      "Some Gemini models (Flash) may be available on Google's free tier where eligible — limits are set by Google and can change.",
   },
 };
 

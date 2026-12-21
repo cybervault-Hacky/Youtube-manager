@@ -4,13 +4,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Menu, X, LayoutDashboard, ArrowRight } from "lucide-react";
-import { Logo } from "@/components/brand/logo";
 import { cn } from "@/lib/utils";
 
-const NAV = [
-  { href: "/features", label: "Features" },
-  { href: "/pricing", label: "Pricing" },
-];
+const NAV = [{ href: "/features", label: "Features" }];
 
 export function SiteHeader({ userName }: { userName: string | null }) {
   const pathname = usePathname();
@@ -36,10 +32,6 @@ export function SiteHeader({ userName }: { userName: string | null }) {
       )}
     >
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5 lg:px-8">
-        <Link href="/" aria-label="AI YouTube Manager home" className="shrink-0">
-          <Logo />
-        </Link>
-
         <nav className="hidden items-center gap-1 md:flex" aria-label="Primary">
           {NAV.map((item) => {
             const active = pathname === item.href;
@@ -63,7 +55,7 @@ export function SiteHeader({ userName }: { userName: string | null }) {
 
         <div className="hidden items-center gap-2.5 md:flex">
           {userName ? (
-            <Link href="/dashboard" className="btn btn-primary h-9 px-4 text-sm">
+            <Link href="/dashboard" className="btn creative-button btn-primary h-9 px-4 text-sm">
               <LayoutDashboard size={15} />
               Dashboard
             </Link>
@@ -72,7 +64,7 @@ export function SiteHeader({ userName }: { userName: string | null }) {
               <Link href="/login" className="btn btn-ghost h-9 px-3.5 text-sm">
                 Log in
               </Link>
-              <Link href="/register" className="btn btn-primary h-9 px-4 text-sm">
+              <Link href="/register" className="btn creative-button btn-primary h-9 px-4 text-sm">
                 Get started
                 <ArrowRight size={14} />
               </Link>
@@ -110,7 +102,7 @@ export function SiteHeader({ userName }: { userName: string | null }) {
             ))}
             <div className="mt-3 flex flex-col gap-2">
               {userName ? (
-                <Link href="/dashboard" className="btn btn-primary h-11">
+                <Link href="/dashboard" className="btn creative-button btn-primary h-11">
                   <LayoutDashboard size={16} />
                   Dashboard
                 </Link>
@@ -119,7 +111,7 @@ export function SiteHeader({ userName }: { userName: string | null }) {
                   <Link href="/login" className="btn btn-secondary h-11">
                     Log in
                   </Link>
-                  <Link href="/register" className="btn btn-primary h-11">
+                  <Link href="/register" className="btn creative-button btn-primary h-11">
                     Get started
                     <ArrowRight size={15} />
                   </Link>

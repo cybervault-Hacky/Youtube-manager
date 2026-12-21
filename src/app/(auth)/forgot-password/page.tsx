@@ -5,7 +5,7 @@ import { isSupabaseConfigured } from "@/lib/supabase/config";
 
 export const metadata: Metadata = {
   title: "Reset password",
-  description: "Request a password reset link for your AI YouTube Manager account.",
+  description: "Request a password reset link for your account.",
 };
 
 export default function ForgotPasswordPage() {

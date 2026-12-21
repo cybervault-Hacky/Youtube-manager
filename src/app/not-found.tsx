@@ -1,18 +1,16 @@
 import Link from "next/link";
 import { Compass, ArrowRight } from "lucide-react";
-import { Logo } from "@/components/brand/logo";
+import { Creative404Scene } from "@/components/effects/creative-404/Creative404Scene";
 
 export default function NotFound() {
   return (
     <div className="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden px-5 text-center">
+      <Creative404Scene />
       <div aria-hidden className="bg-grid bg-grid-fade absolute inset-0" />
       <div aria-hidden className="glow glow-red left-1/2 top-[-160px] h-80 w-[560px] -translate-x-1/2 opacity-70" />
 
       <div className="relative">
-        <Link href="/" aria-label="AI YouTube Manager home" className="inline-block">
-          <Logo />
-        </Link>
-        <p className="mt-10 font-mono text-7xl font-semibold tracking-tight text-gradient sm:text-8xl">
+        <p className="font-mono text-7xl font-semibold tracking-tight text-gradient sm:text-8xl">
           404
         </p>
         <h1 className="mt-3 text-xl font-semibold tracking-tight text-white">
