@@ -1,0 +1,43 @@
+{
+  "name": "ai-youtube-manager",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AI YouTube Manager \u2014 a premium SaaS platform for AI-powered YouTube comment management.",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "test": "node tests/rls.test.mjs && node tests/auth-flow.test.mjs && node tests/youtube-oauth.test.mjs && node tests/ai-providers.test.mjs && node tests/comments-manager.test.mjs && node tests/automation-engine.test.mjs && node tests/personality.test.mjs && node tests/analytics-activity.test.mjs && node tests/job-recovery.test.mjs && node tests/keyword-parse.test.mjs && node tests/auth-rate-limit.test.mjs",
+    "test:rls": "node tests/rls.test.mjs",
+    "test:auth": "node tests/auth-flow.test.mjs",
+    "test:youtube": "node tests/youtube-oauth.test.mjs",
+    "test:ai": "node tests/ai-providers.test.mjs",
+    "test:comments": "node tests/comments-manager.test.mjs",
+    "test:automation": "node tests/automation-engine.test.mjs",
+    "test:personality": "node tests/personality.test.mjs",
+    "test:analytics": "node tests/analytics-activity.test.mjs",
+    "test:recovery": "node tests/job-recovery.test.mjs",
+    "test:keywords": "node tests/keyword-parse.test.mjs",
+    "test:ratelimit": "node tests/auth-rate-limit.test.mjs"
+  },
+  "dependencies": {
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.120.1",
+    "geist": "1.10.0",
+    "lucide-react": "1.94.0",
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "server-only": "^0.0.1"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "@tailwindcss/postcss": "4.3.5",
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "tailwindcss": "4.3.5",
+    "typescript": "^5.7.0"
+  }
+}
