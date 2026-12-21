@@ -1,0 +1,15 @@
+.cursor {
+  position: fixed;
+  z-index: 100;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #ff3b4e;
+  box-shadow: 0 0 24px rgba(255, 59, 78, 0.35);
+  pointer-events: none;
+  will-change: transform, left, top;
+}
+
+@media (pointer: coarse), (prefers-reduced-motion: reduce) {
+  .cursor { display: none; }
+}

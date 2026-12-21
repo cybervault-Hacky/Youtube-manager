@@ -2,7 +2,6 @@ import type { Metadata, Viewport } from "next";
 import { GeistMono } from "geist/font/mono";
 import { GeistSans } from "geist/font/sans";
 import { ToastProvider } from "@/components/ui/toast";
-import { BlendCursor } from "@/components/effects/blend-cursor/BlendCursor";
 import "./globals.css";
 
 const siteUrl = (process.env.SITE_URL || "http://localhost:3000").replace(/\/$/, "");
@@ -45,7 +44,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable}`}>
       <body className="min-h-dvh bg-ink-950 text-zinc-100 antialiased">
-        <ToastProvider>{children}<BlendCursor /></ToastProvider>
+        <ToastProvider>{children}</ToastProvider>
       </body>
     </html>
   );
