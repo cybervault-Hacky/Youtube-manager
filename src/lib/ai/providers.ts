@@ -63,8 +63,8 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
     id: "google",
     label: "Google Gemini",
     keyHint: "AIza…",
-    defaultModel: "gemini-2.0-flash",
-    models: ["gemini-2.0-flash", "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-pro"],
+    defaultModel: "gemini-3.8-flash",
+    models: ["gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash", "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-pro"],
     keyUrl: "https://aistudio.google.com/app/apikey",
     availability:
       "Some Gemini models (Flash) may be available on Google's free tier where eligible — limits are set by Google and can change.",
@@ -168,10 +168,13 @@ function buildRequest(input: {
     };
   }
 
-  // Google Gemini — key travels in a HEADER, never in the URL.
-  const geminiModel = model || PROVIDERS.google.defaultModel;
+  // Gemini Interactions API. Keep API keys in headers (never query strings),
+  // and disable server-side storage because comment text may be private.
+  // Upgrade legacy saved model IDs transparently so existing BYOK records work.
+  const selectedModel = model || PROVIDERS.google.defaultModel;
+  const geminiModel = selectedModel === "gemini-2.0-flash" ? PROVIDERS.google.defaultModel : selectedModel;
   return {
-    url: `${endpoints.gemini()}/v1beta/models/${encodeURIComponent(geminiModel)}:generateContent`,
+    url: `${endpoints.gemini()}/v1beta/interactions`,
     init: {
       method: "POST",
       headers: {
@@ -179,8 +182,17 @@ function buildRequest(input: {
         "x-goog-api-key": apiKey,
       },
       body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: `${system}\n\n${user}` }] }],
-        generationConfig: { maxOutputTokens: input.maxTokens, temperature: input.temperature },
+        model: geminiModel,
+        input: user,
+        system_instruction: system,
+        generation_config: {
+          max_output_tokens: input.maxTokens,
+          // Gemini 3.x+ deprecates temperature; omit it to avoid model-side errors.
+          ...(!/^gemini-3\./.test(geminiModel) && input.temperature !== undefined
+            ? { temperature: input.temperature }
+            : {}),
+        },
+        store: false,
       }),
     },
   };
@@ -257,6 +269,12 @@ function classifyHttpError(
     );
   }
   if (status === 400 || status === 404 || status === 422) {
+    if (provider === "google" && /model.{0,80}(not found|no longer|unavailable|deprecated)/i.test(detail)) {
+      return new AiProviderError(
+        `Google Gemini no longer offers the selected model. Choose ${PROVIDERS.google.defaultModel} in AI Settings and test the connection again.${withDetail}`,
+        "bad_request"
+      );
+    }
     // Google reports bad keys as HTTP 400 ("API key not valid…"), not 401.
     if (/api[ _-]?key|credential|unauthorized/i.test(detail)) {
       return new AiProviderError(
@@ -295,11 +313,20 @@ function extractText(provider: ProviderId, json: unknown, key: string): string {
     if (typeof text === "string" && text.trim()) return text.trim();
   }
   if (provider === "google") {
-    const text = j?.candidates?.[0]?.content?.parts
+    // Interactions API returns generated content in model_output steps.
+    const steps = Array.isArray(j?.steps) ? j.steps : [];
+    const interactionText = steps
+      .filter((step: any) => step?.type === "model_output")
+      .flatMap((step: any) => Array.isArray(step?.content) ? step.content : [])
+      .filter((item: any) => item?.type === "text" && typeof item?.text === "string")
+      .map((item: any) => item.text)
+      .join("");
+    if (interactionText.trim()) return interactionText.trim();
+    // Accept legacy GenerateContent shape during staged migration/test fixtures.
+    const legacyText = j?.candidates?.[0]?.content?.parts
       ?.map((p: { text?: string }) => p.text ?? "")
       .join("");
-    if (typeof text === "string" && text.trim()) return text.trim();
-    // Gemini can return 200 with a finishReason error and no parts.
+    if (typeof legacyText === "string" && legacyText.trim()) return legacyText.trim();
     const reason = j?.candidates?.[0]?.finishReason;
     if (reason && reason !== "STOP" && reason !== "MAX_TOKENS") {
       throw new AiProviderError(
@@ -360,7 +387,10 @@ export async function testProviderConnection(input: {
   model: string;
 }): Promise<ConnectionTestResult> {
   const label = PROVIDERS[input.provider].label;
-  const model = input.model || PROVIDERS[input.provider].defaultModel;
+  const requestedModel = input.model || PROVIDERS[input.provider].defaultModel;
+  const model = input.provider === "google" && requestedModel === "gemini-2.0-flash"
+    ? PROVIDERS.google.defaultModel
+    : requestedModel;
 
   const { url, init } = buildRequest({
     provider: input.provider,

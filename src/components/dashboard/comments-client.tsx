@@ -131,7 +131,6 @@ export function CommentsClient({
   const prevQuery = useRef(query);
 
   const comments = data.items;
-  const previewOnly = comments.length > 0 && comments.every((c) => c.preview);
   const oauthChannels = channels.filter(
     (ch) => ch.source === "oauth" && ch.status === "connected"
   );
@@ -294,11 +293,7 @@ export function CommentsClient({
     });
     if (!ok) return;
     if (body.published) {
-      toast.success(
-        comment.preview
-          ? "Draft generated and saved to the sample comment."
-          : "Draft generated and published to YouTube (automatic mode)."
-      );
+      toast.success("Draft generated and published to YouTube (automatic mode).");
     } else if (body.publishError) {
       toast.error(String(body.publishError));
     } else if (body.notice) {
@@ -341,9 +336,7 @@ export function CommentsClient({
   async function publish(comment: CommentRecord) {
     const { ok } = await runAction(comment, { action: "publish" });
     if (!ok) return;
-    toast.success(
-      comment.preview ? "Reply saved to the sample comment." : "Reply published to YouTube."
-    );
+    toast.success("Reply published to YouTube.");
     await reload();
   }
 
@@ -405,20 +398,7 @@ export function CommentsClient({
 
   return (
     <div className="space-y-4">
-      {/* Notices */}
-      {previewOnly && (
-        <div className="flex items-start gap-3 rounded-xl border border-warn-400/25 bg-warn-400/8 px-4 py-3.5 text-[13.5px] text-warn-400">
-          <AlertTriangle size={17} className="mt-0.5 shrink-0" />
-          <span>
-            <strong className="font-semibold">Sample data mode.</strong> These are clearly
-            labelled preview comments so you can explore the workflow.{" "}
-            <Link href="/dashboard/channels" className="underline underline-offset-2">
-              Connect a channel
-            </Link>{" "}
-            and sync to load live comments via the YouTube Data API.
-          </span>
-        </div>
-      )}
+      {/* Operational notices */}
       {autoMode && (
         <div className="flex items-start gap-3 rounded-xl border border-blue-400/25 bg-blue-400/8 px-4 py-3.5 text-[13.5px] text-blue-300">
           <Bot size={17} className="mt-0.5 shrink-0" />
@@ -575,7 +555,6 @@ export function CommentsClient({
                             </Button>
                           )}
                           <Badge tone={STATUS_TONE[c.status]}>{STATUS_LABEL[c.status]}</Badge>
-                          {c.preview && <Badge tone="purple">sample</Badge>}
                         </div>
 
                         <p className="mt-2 text-[14px] leading-relaxed text-zinc-300">{c.text}</p>
@@ -820,9 +799,7 @@ export function CommentsClient({
                       />
                       <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
                         <p className="text-[11.5px] text-zinc-600">
-                          {c.preview
-                            ? "Saved locally to this sample comment."
-                            : "Approve, then publish to YouTube via the Data API."}
+                          Approve, then publish to YouTube via the Data API.
                         </p>
                         <div className="flex gap-2.5">
                           <Button size="sm" variant="ghost" onClick={() => setComposerId(null)}>

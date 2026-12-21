@@ -1,7 +1,6 @@
 import "server-only";
 import { getDb } from "@/lib/supabase/system";
 import { recordActivity } from "@/lib/db/activity";
-import { buildPreviewComments } from "@/lib/preview";
 import { decrypt, encrypt } from "@/lib/crypto";
 import { defaultAutomation, defaultCategoryRules, defaultPersonality } from "@/lib/db/defaults";
 import type {
@@ -313,6 +312,7 @@ export async function listChannels(userId: string): Promise<Channel[]> {
     .from("youtube_channels")
     .select("*")
     .eq("user_id", userId)
+    .neq("title", "Sample Channel (demo)")
     .order("connected_at", { ascending: false });
   if (error) throw mapError(error);
   return ((data ?? []) as ChannelRow[]).map(mapChannel);
@@ -362,9 +362,7 @@ export async function createChannel(input: {
     .select("*")
     .maybeSingle();
   if (error) throw mapError(error);
-  // NOTE: sample (preview) comments are NEVER seeded for real channels —
-  // production inboxes contain only records that came from YouTube. The demo
-  // account opts into labelled samples explicitly via ensurePreviewComments.
+  // User-facing channel lists omit the retired sample workspace; data is preserved.
   return data ? mapChannel(data as ChannelRow) : null;
 }
 
@@ -509,39 +507,6 @@ export async function getChannelTokens(
   };
 }
 
-/* ── Preview (sample) comments ──────────────────────────────────────────── */
-
-export async function ensurePreviewComments(userId: string, channelId: string): Promise<void> {
-  const supabase = await db();
-  const { data: existing, error } = await supabase
-    .from("comments")
-    .select("id")
-    .eq("user_id", userId)
-    .eq("channel_id", channelId)
-    .eq("preview", true)
-    .limit(1);
-  if (error) throw mapError(error);
-  if ((existing ?? []).length > 0) return;
-
-  const seeds = buildPreviewComments(userId, channelId).map((c) => ({
-    id: crypto.randomUUID(),
-    user_id: userId,
-    channel_id: channelId,
-    author: c.author,
-    author_handle: c.authorHandle,
-    avatar_hue: c.avatarHue,
-    text: c.text,
-    video_title: c.videoTitle,
-    likes: c.likes,
-    status: c.status,
-    sentiment: c.sentiment,
-    preview: true,
-    created_at: c.createdAt,
-  }));
-  const { error: insertError } = await supabase.from("comments").insert(seeds);
-  if (insertError) throw mapError(insertError);
-}
-
 /* ── Comments ───────────────────────────────────────────────────────────── */
 
 function mapComment(row: CommentRow, reply?: CommentReply): CommentRecord {
@@ -613,6 +578,7 @@ export async function listComments(
     .from("comments")
     .select("*")
     .eq("user_id", userId)
+    .eq("preview", false)
     .order("created_at", { ascending: false })
     .limit(500);
 
@@ -646,6 +612,7 @@ export async function findComment(
     .from("comments")
     .select("*")
     .eq("user_id", userId)
+    .eq("preview", false)
     .eq("id", commentId)
     .maybeSingle();
   if (error) throw mapError(error);
@@ -1055,7 +1022,8 @@ export async function listCommentsPage(
   let query = supabase
     .from("comments")
     .select("*", { count: "exact" })
-    .eq("user_id", userId);
+    .eq("user_id", userId)
+    .eq("preview", false);
 
   if (filter.status && filter.status !== "all") query = query.eq("status", filter.status);
   if (filter.channelId) query = query.eq("channel_id", filter.channelId);
@@ -1105,7 +1073,8 @@ export async function listCommentsPage(
     let cq = supabase
       .from("comments")
       .select("id", { count: "exact", head: true })
-      .eq("user_id", userId);
+      .eq("user_id", userId)
+      .eq("preview", false);
     if (status) cq = cq.eq("status", status);
     const { count: n, error: cErr } = await cq;
     if (cErr) throw mapError(cErr);
@@ -1149,7 +1118,8 @@ async function commentCounts(userId: string): Promise<CommentCounts> {
     let q = supabase
       .from("comments")
       .select("id", { count: "exact", head: true })
-      .eq("user_id", userId);
+      .eq("user_id", userId)
+    .eq("preview", false);
     if (status) q = q.eq("status", status);
     const { count, error } = await q;
     if (error) throw mapError(error);
@@ -1578,6 +1548,8 @@ export async function listActivity(userId: string, limit = 100): Promise<Activit
     .from("activity_logs")
     .select("*")
     .eq("user_id", userId)
+    .neq("title", "Demo account created")
+    .neq("title", "Signed in (demo)")
     .order("created_at", { ascending: false })
     .limit(limit);
   if (error) throw mapError(error);
@@ -1605,6 +1577,7 @@ export async function listNotifications(userId: string): Promise<AppNotification
     .from("notifications")
     .select("*")
     .eq("user_id", userId)
+    .neq("title", "Welcome to your demo workspace")
     .order("created_at", { ascending: false })
     .limit(200);
   if (error) throw mapError(error);
@@ -2155,7 +2128,10 @@ function activityScoped(
   select: string,
   countOpts?: { count: "exact"; head: true }
 ) {
-  let q = supabase.from("activity_logs").select(select, countOpts).eq("user_id", userId);
+  let q = supabase.from("activity_logs").select(select, countOpts)
+    .eq("user_id", userId)
+    .neq("title", "Demo account created")
+    .neq("title", "Signed in (demo)");
   if (filter.type) {
     const prefix = filter.type.replace(/[%,_]/g, "").slice(0, 64);
     if (prefix) q = q.like("type", `${prefix}%`);
@@ -2301,6 +2277,7 @@ export async function getAnalytics(
     .from("comments")
     .select("id, channel_id, video_id, video_title, status, created_at, preview")
     .eq("user_id", userId)
+    .eq("preview", false)
     .order("created_at", { ascending: false })
     .limit(ANALYTICS_COMMENT_CAP + 1);
   if (channelId) commentsQuery = commentsQuery.eq("channel_id", channelId);
@@ -2374,6 +2351,8 @@ export async function getAnalytics(
     .from("activity_logs")
     .select("type, created_at, channel_id")
     .eq("user_id", userId)
+    .neq("title", "Demo account created")
+    .neq("title", "Signed in (demo)")
     .order("created_at", { ascending: true })
     .limit(ANALYTICS_ACTIVITY_CAP + 1);
   if (channelId) activityQuery = activityQuery.eq("channel_id", channelId);

@@ -11,20 +11,8 @@ import {
   Sparkles,
   Zap,
 } from "lucide-react";
-import { AreaChart } from "@/components/charts/charts";
 import { Badge } from "@/components/ui/badge";
-import { cn } from "@/lib/utils";
 import MarketingCTA from "@/components/effects/MarketingCTA";
-
-const HERO_CHART = [
-  { label: "Mon", value: 64 },
-  { label: "Tue", value: 81 },
-  { label: "Wed", value: 73 },
-  { label: "Thu", value: 104 },
-  { label: "Fri", value: 126 },
-  { label: "Sat", value: 118 },
-  { label: "Sun", value: 152 },
-];
 
 const FEATURES = [
   {
@@ -106,123 +94,6 @@ const CAPABILITIES = [
   },
 ];
 
-function HeroMock() {
-  return (
-    <div aria-hidden className="relative mx-auto mt-16 w-full max-w-4xl px-4 sm:px-0">
-      <div className="glow glow-red -inset-x-10 top-6 h-64 opacity-70" />
-      <div className="anim-fade-up relative rounded-2xl border border-white/10 bg-ink-900/90 shadow-[0_40px_120px_-30px_rgba(0,0,0,0.9)] [animation-delay:350ms]">
-        {/* window chrome */}
-        <div className="flex items-center gap-2 border-b border-white/8 px-4 py-3">
-          <span className="h-2.5 w-2.5 rounded-full bg-[#ff5f57]" />
-          <span className="h-2.5 w-2.5 rounded-full bg-[#febc2e]" />
-          <span className="h-2.5 w-2.5 rounded-full bg-[#28c840]" />
-          <span className="ml-3 rounded-md border border-white/8 bg-black/40 px-3 py-1 font-mono text-[10px] text-zinc-600">
-            app/dashboard
-          </span>
-        </div>
-
-        <div className="grid grid-cols-[52px_1fr] sm:grid-cols-[168px_1fr]">
-          {/* sidebar */}
-          <div className="border-r border-white/8 p-3 pt-4">
-            <div className="space-y-1.5">
-              {[0, 1, 2, 3, 4].map((i) => (
-                <div
-                  key={i}
-                  className={cn(
-                    "flex items-center gap-2 rounded-md px-2 py-1.5",
-                    i === 0 && "bg-accent-500/12"
-                  )}
-                >
-                  <span
-                    className={cn(
-                      "h-3.5 w-3.5 shrink-0 rounded",
-                      i === 0 ? "bg-accent-500" : "bg-white/12"
-                    )}
-                  />
-                  <span
-                    className={cn(
-                      "hidden h-2 rounded-full sm:block",
-                      i === 0 ? "w-16 bg-accent-500/40" : "w-14 bg-white/8"
-                    )}
-                  />
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* main */}
-          <div className="min-w-0 p-4 sm:p-5">
-            <div className="grid grid-cols-3 gap-3">
-              {[
-                { label: "Comments", value: "1,284", delta: "+12%" },
-                { label: "AI replies", value: "847", delta: "+24%" },
-                { label: "Avg. reply time", value: "3m", delta: "-46%" },
-              ].map((s) => (
-                <div key={s.label} className="rounded-lg border border-white/8 bg-white/[0.02] p-3">
-                  <p className="truncate font-mono text-[9px] uppercase tracking-wider text-zinc-600 sm:text-[10px]">
-                    {s.label}
-                  </p>
-                  <p className="mt-1 text-lg font-semibold tracking-tight text-white sm:text-xl">
-                    {s.value}
-                  </p>
-                  <p className="text-[10px] text-ok-400">{s.delta}</p>
-                </div>
-              ))}
-            </div>
-
-            <div className="mt-4 rounded-lg border border-white/8 bg-white/[0.015] p-3">
-              <div className="mb-1 flex items-center justify-between">
-                <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-600">
-                  Replies sent · 7 days
-                </span>
-                <span className="rounded bg-ok-400/10 px-1.5 py-0.5 text-[9px] text-ok-400">
-                  live
-                </span>
-              </div>
-              <AreaChart data={HERO_CHART} height={110} className="[&>div]:pointer-events-none" />
-            </div>
-
-            <div className="mt-4 space-y-2.5">
-              {[
-                {
-                  name: "Maya R.",
-                  text: "This editing style is insane 🔥 how long did it take?",
-                  chip: "AI draft ready",
-                },
-                {
-                  name: "Devon C.",
-                  text: "3:42 is the part everyone came for 😂",
-                  chip: "Sent · 2m ago",
-                },
-              ].map((c) => (
-                <div
-                  key={c.name}
-                  className="flex items-start gap-3 rounded-lg border border-white/8 bg-white/[0.02] p-3"
-                >
-                  <span className="h-7 w-7 shrink-0 rounded-full bg-gradient-to-br from-accent-500/80 to-accent-700/80" />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[11px] font-medium text-zinc-300">{c.name}</p>
-                    <p className="truncate text-[11px] text-zinc-500">{c.text}</p>
-                  </div>
-                  <span
-                    className={cn(
-                      "shrink-0 rounded-full border px-2 py-0.5 text-[9px] font-medium",
-                      c.chip.startsWith("AI")
-                        ? "border-accent-500/30 bg-accent-500/10 text-accent-400"
-                        : "border-ok-400/25 bg-ok-400/10 text-ok-400"
-                    )}
-                  >
-                    {c.chip}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 export default function LandingPage() {
   return (
@@ -273,7 +144,6 @@ export default function LandingPage() {
             Revoke Google access anytime
           </p>
 
-          <HeroMock />
         </div>
       </section>
 

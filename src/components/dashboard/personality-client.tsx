@@ -113,9 +113,7 @@ export function PersonalityClient({
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
 
-  const [sample, setSample] = useState(
-    "What mic are you using? The audio quality is insane!"
-  );
+  const [sample, setSample] = useState("");
   const [preview, setPreview] = useState<{
     text: string;
     providerLabel: string;
@@ -583,14 +581,14 @@ export function PersonalityClient({
             .
           </p>
 
-          <Field label="Sample comment" htmlFor="p-sample" hint="What a viewer might write">
+          <Field label="Test comment" htmlFor="p-sample" hint="Enter a comment to preview a draft">
             <Textarea
               id="p-sample"
               rows={3}
               value={sample}
               onChange={(e) => setSample(e.target.value)}
               maxLength={1000}
-              placeholder="What mic are you using? The audio is insane!"
+              placeholder="Paste a comment here"
             />
           </Field>
 

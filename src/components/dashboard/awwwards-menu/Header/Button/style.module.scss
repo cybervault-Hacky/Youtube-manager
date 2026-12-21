@@ -7,7 +7,7 @@
     height: 40px;
     padding: 0;
     border: 0;
-    color: #111;
+    color: #f4f4f5;
     font: inherit;
     cursor: pointer;
     border-radius: 25px;
@@ -22,14 +22,14 @@
         .el{
             width: 100%;
             height: 100%;
-            background-color: #c9fd74;
+            background-color: #111827;
             p{
                 margin: 0px;
             }
             &:nth-of-type(2){
-                background-color: black;
+                background-color: #ff3b4e;
                 p{
-                    color: #c9fd74;
+                    color: #fff;
                 }
             }
             &:hover{
@@ -71,4 +71,16 @@
             opacity: 0;
         }
     }
+}
+@media (max-width: 767px) {
+  .button {
+    top: max(12px, env(safe-area-inset-top));
+    right: 16px;
+    width: 92px;
+    height: 42px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 13px;
+    background: #111827;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+  }
 }

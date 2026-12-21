@@ -45,7 +45,6 @@ const ROWS: Row[] = [
       "Full-text search with status & channel filters",
       "Sentiment tags: positive, neutral, negative, question",
       "One-click resolve with a complete audit trail",
-      "Clear sample-data mode until your channel is live",
     ],
     icon: <MessageSquareText size={18} />,
     chips: ["Inbox", "Search", "Sentiment"],

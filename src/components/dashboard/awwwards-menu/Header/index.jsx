@@ -1,30 +1,44 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import Button from './Button';
 import styles from './style.module.scss';
 import Nav from './Nav';
 
-const menu = {
-  open: {
-    width: "480px",
-    height: "650px",
-    top: "-12px",
-    left: "-12px",
-    transition: { duration: 0.75, type: "tween", ease: [0.76, 0, 0.24, 1] },
-  },
-  closed: {
-    width: "100px",
-    height: "40px",
-    top: "0px",
-    left: "0px",
-    transition: { duration: 0.75, delay: 0.35, type: "tween", ease: [0.76, 0, 0.24, 1] },
-  },
-};
-
 export default function AwwwardsMenu({ unread = 0 }) {
   const [isActive, setIsActive] = useState(false);
+  const [isMobile, setIsMobile] = useState(false);
   const container = useRef(null);
+  const menuVariants = useMemo(() => ({
+    open: {
+      width: isMobile ? "100vw" : "480px",
+      height: isMobile ? "100dvh" : "650px",
+      top: isMobile ? "0px" : "-12px",
+      left: isMobile ? "0px" : "-12px",
+      transition: { duration: 0.55, type: "tween", ease: [0.76, 0, 0.24, 1] },
+    },
+    closed: {
+      width: "100px",
+      height: "40px",
+      top: "0px",
+      left: "0px",
+      transition: { duration: 0.4, delay: 0.2, type: "tween", ease: [0.76, 0, 0.24, 1] },
+    },
+  }), [isMobile]);
+
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 767px)");
+    const update = () => setIsMobile(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+
+  useEffect(() => {
+    if (isActive && isMobile) document.body.style.overflow = "hidden";
+    else document.body.style.overflow = "";
+    return () => { document.body.style.overflow = ""; };
+  }, [isActive, isMobile]);
 
   useEffect(() => {
     if (!isActive) return;
@@ -47,7 +61,7 @@ export default function AwwwardsMenu({ unread = 0 }) {
       <motion.div
         id="awwwards-dashboard-nav"
         className={styles.menu}
-        variants={menu}
+        variants={menuVariants}
         animate={isActive ? 'open' : 'closed'}
         initial="closed"
         aria-label="Dashboard navigation panel"

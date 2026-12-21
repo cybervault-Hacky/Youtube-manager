@@ -40,7 +40,7 @@ import { capReached, modeOf, nextQuietEnd } from "@/lib/automation/policy";
  * partial unique index backstops one published reply per comment.
  */
 
-/** Posts the reply to YouTube (or marks it locally for sample comments). */
+/** Posts a reply to YouTube after workflow and authorization checks. */
 async function deliverReply(
   user: { id: string },
   comment: CommentRecord,

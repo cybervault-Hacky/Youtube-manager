@@ -30,11 +30,8 @@ cp .env.example .env.local   # then fill in values (see below)
 npm run dev                  # http://localhost:3000
 ```
 
-Open the site and either **register** a real account or click
-**“Explore the demo dashboard”** on the login page. The demo creates a real Supabase
-account whose workspace is seeded once with a *Sample Channel (demo)* carrying
-`preview`-flagged sample comments — badged everywhere, excluded from analytics, and
-refused by the automation engine, so nothing fake can ever be mistaken for live data.
+Open the site and register an account. Connect a YouTube channel to load its real
+comments; empty workspaces remain empty until real channel data is available.
 
 ### Environment variables (`.env.local`)
 
@@ -67,8 +64,7 @@ refused by the automation engine, so nothing fake can ever be mistaken for live 
 >
 > **AI provider setup (production):** the user supplies their own key in
 > Dashboard → **AI & keys** — for Gemini use a Google AI Studio key
-> (`https://aistudio.google.com/apikey`, models `gemini-2.5-flash` /
-> `gemini-2.0-flash`), for OpenAI `gpt-4o-mini`, or Groq `llama-3.3-70b-versatile`.
+> (`https://aistudio.google.com/apikey`, default model `gemini-3.8-flash`), for OpenAI `gpt-4o-mini`, or Groq `llama-3.3-70b-versatile`.
 > The app works without any AI key (reply generation explains what is missing).
 
 > **Security rules baked into this codebase:** the service-role key is only ever read in
@@ -136,7 +132,7 @@ never a silent failure or mock session.
 | Notifications        | In-app inbox with mark-read and deep links                          |
 | Account Settings     | Profile, password change, notification prefs, account deletion      |
 
-**API routes** (`src/app/api/**`) — Supabase auth (register, login, logout, demo,
+**API routes** (`src/app/api/**`) — Supabase auth (register, login, logout,
 Google sign-in, password reset), channels (add/remove/disconnect), comments
 (YouTube Data API sync with pagination, server-side search/filter, AI 7-class
 classification, draft/approve/reject/publish reply workflow with duplicate
@@ -156,12 +152,10 @@ and `q` search), notifications, account
 
 - **No fake buttons.** Every control either performs a real action (persisted through the
   API) or clearly states what is missing (e.g. “Connect (not configured)” with setup steps).
-- **Sample data exists only in the demo — and is labelled everywhere.** Real channels
-  never receive sample comments: connecting a channel syncs exactly what YouTube
-  returned. The demo workspace's `preview`-flagged rows carry `sample` badges and an
-  explanatory banner, are excluded from every statistic, and the engine refuses to
-  process them. Analytics and Activity History show only actual database records with
-  loading, empty and error states.
+- **No fabricated workspace content.** User-facing channel and comment lists show
+  actual YouTube data; historical preview records are preserved in storage but excluded
+  from the interface, analytics and activity views. Empty states appear when no live
+  records are available.
 - **Honest pricing.** Payment processing is not connected yet: the pricing surfaces
   say so plainly, no payment details are collected, and every account currently has
   full access.
@@ -202,15 +196,14 @@ src/
 │   ├── charts/             # custom SVG area/bar/donut charts
 │   ├── marketing/          # header, footer, FAQ, pricing tiers
 │   ├── auth/               # login & register forms
-│   └── dashboard/          # chrome (sidebar/topbar) + page components
+│   └── dashboard/          # responsive navigation chrome + page components
 └── lib/
     ├── supabase/           # config, server/browser/admin clients
     ├── db/                 # types + async repository (queries.ts) + activity
     ├── auth/               # getAuthUser / requirePageUser / requireApiUser
     ├── ai/providers.ts     # OpenAI / Anthropic / Gemini client
     ├── youtube/oauth.ts    # Google OAuth 2.0 + YouTube Data API
-    ├── crypto.ts           # AES-256-GCM encryption + OAuth state signing
-    └── preview.ts          # labelled sample content
+    └── crypto.ts           # AES-256-GCM encryption + OAuth state signing
 src/proxy.ts                # Next 16 middleware: session refresh + route guard
 supabase/migrations/*.sql   # schema + RLS policies (the source of truth)
 ```
@@ -278,9 +271,7 @@ required — future schema changes ship as new timestamped migration files.
 ### 3. Supabase Auth configuration
 
 1. **Email/password** (Authentication → Providers → Email): on by default. For
-   production decide whether *Confirm email* is on (recommended) — the demo account
-   requires confirmations **off** (it signs up with a fixed password and expects an
-   immediate session).
+   production decide whether *Confirm email* is on (recommended).
 2. **Google sign-in** (Authentication → Providers → Google):
    - In [Google Cloud Console](https://console.cloud.google.com/apis/credentials)
      create an **OAuth client ID (Web application)** with redirect URI

@@ -54,7 +54,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
       </aside>
 
       {/* Form side */}
-      <div className="relative flex items-center justify-center px-5 py-12 sm:px-10">
+      <div className="relative flex min-h-dvh items-center justify-center px-[max(1.25rem,env(safe-area-inset-left))] py-[max(3rem,env(safe-area-inset-top))] pr-[max(1.25rem,env(safe-area-inset-right))] sm:px-10">
         <div aria-hidden className="glow glow-red left-1/2 top-[-140px] h-64 w-96 -translate-x-1/2 opacity-40 lg:hidden" />
         <div className="relative w-full max-w-[420px]">{children}</div>
       </div>
