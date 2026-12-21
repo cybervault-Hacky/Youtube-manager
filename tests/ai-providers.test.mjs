@@ -420,7 +420,7 @@ async function main() {
     const addGem = await jsonReq("/api/ai-keys", {
       method: "POST",
       jar,
-      body: { provider: "google", apiKey: VALID_GEMINI, label: "Gemini main", model: "gemini-2.0-flash" },
+      body: { provider: "google", apiKey: VALID_GEMINI, label: "Gemini main", model: "gemini-3.8-flash" },
     });
     assert(addGem.res.status === 201, `gemini key add → 201 (got ${addGem.res.status})`);
     const tGem = await jsonReq(`/api/ai-keys/${addGem.data.key.id}/test`, { method: "POST", jar });
@@ -428,6 +428,8 @@ async function main() {
 
     const gemCalls = aiStub._state.requests.filter((r) => r.provider === "google");
     assert(gemCalls.length >= 1, "gemini adapter hit the (stub) API");
+    assert(gemCalls.every((r) => r.path === "/v1beta/interactions"), "Gemini uses Interactions API");
+    assert(gemCalls.every((r) => r.model === "gemini-3.8-flash"), "Gemini uses selected 3.8 model");
     assert(
       gemCalls.every((r) => r.keyInHeader),
       "gemini key sent via x-goog-api-key header"
@@ -530,6 +532,16 @@ async function main() {
       genGem.res.status === 200 && genGem.data?.text === "stub-gemini-draft",
       "gemini generation works through the same service",
       JSON.stringify(genGem.data)
+    );
+    const classifyGem = await jsonReq(`/api/comments/${comment.id}/classify`, {
+      method: "POST",
+      jar,
+      body: { keyId: addGem.data.key.id, force: true },
+    });
+    assert(
+      classifyGem.res.status === 200 && classifyGem.data?.classification === "question",
+      "Gemini Interactions API classifies comments",
+      JSON.stringify(classifyGem.data)
     );
 
     /* 11. remove key */

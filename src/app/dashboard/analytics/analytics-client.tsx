@@ -232,7 +232,7 @@ export function AnalyticsClient({ channels }: { channels: ChannelOption[] }) {
               </p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
+                <table className="analytics-responsive-table w-full text-left text-sm">
                   <thead>
                     <tr className="border-b border-white/[0.07] text-[11px] uppercase tracking-[0.14em] text-zinc-600">
                       <th className="py-2.5 pr-4 font-medium">Channel</th>
@@ -245,11 +245,11 @@ export function AnalyticsClient({ channels }: { channels: ChannelOption[] }) {
                   <tbody>
                     {data.channels.map((row) => (
                       <tr key={row.channelId} className="border-b border-white/[0.04] last:border-0">
-                        <td className="py-3 pr-4 font-medium text-zinc-200">{row.title}</td>
-                        <td className="py-3 pr-4 text-right tabular-nums text-zinc-300">{row.comments}</td>
-                        <td className="py-3 pr-4 text-right tabular-nums text-zinc-300">{row.replied}</td>
-                        <td className="py-3 pr-4 text-right tabular-nums text-zinc-500">{row.skipped}</td>
-                        <td className="py-3 text-right tabular-nums text-accent-400">{row.published}</td>
+                        <td data-label="Channel" className="py-3 pr-4 font-medium text-zinc-200">{row.title}</td>
+                        <td data-label="Comments" className="py-3 pr-4 text-right tabular-nums text-zinc-300">{row.comments}</td>
+                        <td data-label="Replied" className="py-3 pr-4 text-right tabular-nums text-zinc-300">{row.replied}</td>
+                        <td data-label="Skipped" className="py-3 pr-4 text-right tabular-nums text-zinc-500">{row.skipped}</td>
+                        <td data-label="Published" className="py-3 text-right tabular-nums text-accent-400">{row.published}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -269,7 +269,7 @@ export function AnalyticsClient({ channels }: { channels: ChannelOption[] }) {
               </p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
+                <table className="analytics-responsive-table w-full text-left text-sm">
                   <thead>
                     <tr className="border-b border-white/[0.07] text-[11px] uppercase tracking-[0.14em] text-zinc-600">
                       <th className="py-2.5 pr-4 font-medium">Video</th>
@@ -280,11 +280,11 @@ export function AnalyticsClient({ channels }: { channels: ChannelOption[] }) {
                   <tbody>
                     {data.videos.map((row) => (
                       <tr key={row.videoId} className="border-b border-white/[0.04] last:border-0">
-                        <td className="max-w-[420px] truncate py-3 pr-4 font-medium text-zinc-200" title={row.title}>
+                        <td data-label="Video" className="max-w-[420px] truncate py-3 pr-4 font-medium text-zinc-200" title={row.title}>
                           {row.title}
                         </td>
-                        <td className="py-3 pr-4 text-right tabular-nums text-zinc-300">{row.comments}</td>
-                        <td className="py-3 text-right tabular-nums text-accent-400">{row.replied}</td>
+                        <td data-label="Comments" className="py-3 pr-4 text-right tabular-nums text-zinc-300">{row.comments}</td>
+                        <td data-label="Replied" className="py-3 text-right tabular-nums text-accent-400">{row.replied}</td>
                       </tr>
                     ))}
                   </tbody>

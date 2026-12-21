@@ -6,7 +6,7 @@ import { listCommentsPage } from "@/lib/db/queries";
  * GET /api/comments?status=&classification=&channelId=&q=&page=&pageSize=
  *
  * Server-side pagination, filtering and search over the comment inbox
- * (YouTube-synced records + clearly-flagged sample comments).
+ * (real YouTube-synced records only).
  */
 export async function GET(req: Request): Promise<NextResponse> {
   try {

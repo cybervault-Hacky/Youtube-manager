@@ -53,7 +53,6 @@ export default async function OverviewPage() {
   const openComments = comments.filter((c) => c.status === "new").length;
 
   const series = activitySeries(activity);
-  const previewOnly = comments.length > 0 && comments.every((c) => c.preview);
 
   const sentimentCounts = {
     positive: comments.filter((c) => c.sentiment === "positive").length,
@@ -93,7 +92,7 @@ export default async function OverviewPage() {
       />
 
       {/* Stat cards */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="dashboard-stats grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
         <StatCard
           label="Channels"
           value={formatNumber(channels.length)}
@@ -145,19 +144,22 @@ export default async function OverviewPage() {
           description="Actions recorded in your workspace over the last 14 days"
           actions={<Badge tone="green" dot>Live</Badge>}
         >
-          <AreaChart data={series} height={220} format="actions" />
+          {activity.length > 0 ? (
+            <AreaChart data={series} height={220} format="actions" />
+          ) : (
+            <EmptyState
+              icon={<Zap size={20} />}
+              title="No activity yet"
+              description="Workspace actions will appear here as you manage comments."
+              className="border-0 bg-transparent py-8"
+            />
+          )}
         </SectionCard>
 
         <SectionCard
           title="Comment sentiment"
           description={
-            hasComments
-              ? previewOnly
-                ? channels.length > 0
-                  ? "Sample distribution — run a sync to pull real comments"
-                  : "Sample distribution — connect a channel for live data"
-                : "Distribution across your managed comments"
-              : "No comments yet"
+            hasComments ? "Distribution across your managed comments" : "No comments yet"
           }
         >
           {hasComments ? (
@@ -283,13 +285,7 @@ export default async function OverviewPage() {
 
         <SectionCard
           title="Latest comments"
-          description={
-            previewOnly
-              ? channels.length > 0
-                ? "Sample comments — run a sync to pull real ones from YouTube"
-                : "Sample comments — connect a channel for live sync"
-              : "Newest comments in your inbox"
-          }
+          description="Newest comments in your inbox"
           actions={
             <Link
               href="/dashboard/comments"

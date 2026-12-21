@@ -76,7 +76,7 @@ export function Modal({
         aria-modal="true"
         aria-label={title}
         className={cn(
-          "anim-scale-in relative z-10 w-full max-w-lg rounded-t-2xl border border-white/10 bg-ink-850 p-6 shadow-2xl shadow-black/70 sm:rounded-2xl",
+          "anim-scale-in relative z-10 max-h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-white/10 bg-ink-850 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl shadow-black/70 sm:rounded-2xl sm:p-6",
           className
         )}
       >

@@ -21,7 +21,7 @@
       display: flex;
       align-items: center;
       gap: 12px;
-      color: #111;
+      color: #e8edf6;
       text-decoration: none;
       font-size: clamp(25px, 2.35vw, 34px);
       line-height: 1.08;
@@ -44,7 +44,7 @@
       padding: 0 6px;
       border-radius: 999px;
       background: #09090b;
-      color: #c9fd74;
+      color: #ff6d7c;
       font: 600 11px/1 ui-sans-serif, system-ui, sans-serif;
     }
   }
@@ -54,4 +54,17 @@
   .nav { padding: 75px 24px 24px; }
   .nav .body { gap: 8px; }
   .nav .body a { font-size: clamp(23px, 7vw, 30px); }
+}
+
+@media (max-width: 767px) {
+  .nav {
+    height: 100%;
+    padding: max(78px, calc(env(safe-area-inset-top) + 66px)) 22px max(24px, env(safe-area-inset-bottom));
+  }
+  .nav .body { gap: 3px; }
+  .nav .body a {
+    min-height: 48px;
+    font-size: clamp(21px, 6vw, 28px);
+    color: #f1f5f9;
+  }
 }

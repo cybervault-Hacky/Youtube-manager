@@ -9,7 +9,7 @@
  *   password reset: recover email → verify link → PKCE exchange → new password
  *   Google sign-in: /authorize → /auth/callback code exchange → session
  *   two-user API data isolation (channels, comments, account)
- *   real channels receive NO sample comments; the demo seeds labelled ones
+ *   user-facing views return only real channel/comment records
  *   no SUPABASE_SERVICE_ROLE material in client bundles
  *
  * When NEXT_PUBLIC_SUPABASE_URL/ANON_KEY are provided in the environment
@@ -602,32 +602,7 @@ async function main() {
       googleAccount.data?.user?.email
     );
 
-    /* 8. unconfigured-supabase + demo behaviors are honest */
-    console.log("── demo account (real signup/login path) ──────────────────────");
-    const demoJar = {};
-    const demo = await jsonReq("/api/auth/demo", { method: "POST", jar: demoJar });
-    assert(demo.res.status === 200, `demo → 200 (got ${demo.res.status})`, JSON.stringify(demo.data));
-    const demo2 = await jsonReq("/api/auth/demo", { method: "POST", jar: {} });
-    assert(demo2.res.status === 200, `demo is repeatable (got ${demo2.res.status})`, JSON.stringify(demo2.data));
-
-    // The demo promises a clearly-labelled sample workspace — it must exist.
-    const demoChannels = await jsonReq("/api/channels", { jar: demoJar });
-    assert(
-      (demoChannels.data?.channels ?? []).some((c) => /sample/i.test(c.title)),
-      "demo seeds the sample channel",
-      JSON.stringify(demoChannels.data?.channels?.map((c) => c.title))
-    );
-    const demoComments = await jsonReq("/api/comments", { jar: demoJar });
-    const demoRows = demoComments.data?.comments ?? [];
-    assert(demoRows.length > 0, `demo seeds sample comments (${demoRows.length})`);
-    assert(
-      demoRows.every((c) => c.preview === true),
-      "every demo comment is preview-flagged",
-      JSON.stringify(demoRows.map((c) => c.preview))
-    );
-    assert(demoComments.data?.previewOnly === true, "demo inbox is flagged preview-only");
-
-    /* 9. static security check: no service-role key in client bundles */
+    /* 8. static security check: no service-role key in client bundles */
     console.log("── client bundle contains no service-role secrets ────────────");
     const staticDir = path.join(ROOT, DIST, "static");
     let leaked = null;

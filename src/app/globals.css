@@ -487,3 +487,77 @@ input[type="range"].slider::-moz-range-thumb {
     scroll-behavior: auto !important;
   }
 }
+
+/* ── Responsive quality layer ─────────────────────────────────────────────── */
+html {
+  min-width: 320px;
+  scroll-padding-top: 5rem;
+}
+
+@media (max-width: 767px) {
+  body { overflow-x: clip; }
+  .btn { min-height: 42px; }
+  input, select, textarea { font-size: 16px; }
+  .card { border-radius: 0.875rem; }
+  .card-hover:hover { transform: none; }
+  .analytics-responsive-table thead { display: none; }
+  .analytics-responsive-table,
+  .analytics-responsive-table tbody { display: block; width: 100%; }
+  .analytics-responsive-table tbody { display: grid; gap: 0.6rem; }
+  .analytics-responsive-table tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem 1rem;
+    padding: 0.85rem;
+    border: 1px solid rgba(255,255,255,.07);
+    border-radius: .75rem;
+    background: rgba(255,255,255,.02);
+  }
+  .analytics-responsive-table td {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: .2rem;
+    padding: 0 !important;
+    overflow-wrap: anywhere;
+    text-align: left !important;
+    font-size: .875rem;
+  }
+  .analytics-responsive-table td::before {
+    content: attr(data-label);
+    color: #777783;
+    font-size: .66rem;
+    font-weight: 600;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+  }
+  .analytics-responsive-table td:first-child {
+    grid-column: 1 / -1;
+    padding-bottom: .55rem !important;
+    border-bottom: 1px solid rgba(255,255,255,.07);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .analytics-responsive-table td:first-child::before { display: none; }
+}
+
+@media (max-width: 479px) {
+  .overline { letter-spacing: .14em; }
+  .input { padding-inline: .75rem; }
+  .card { padding: 1rem; }
+}
+
+@media (max-width: 479px) {
+  .dashboard-stats .card { padding: .875rem; }
+  .dashboard-stats .card > p.relative { font-size: clamp(1rem, 5vw, 1.4rem); overflow-wrap: anywhere; }
+  .dashboard-stats .card .font-mono { font-size: .58rem; letter-spacing: .08em; }
+  .dashboard-stats .card > .relative.mt-1\.5 { line-height: 1.35; }
+}
+
+@media (max-width: 767px) {
+  .input, input.input, select.input, textarea.input,
+  select[aria-label], input[aria-label], textarea[aria-label] {
+    font-size: 16px;
+  }
+}

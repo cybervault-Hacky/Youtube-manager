@@ -49,7 +49,7 @@ function classifyKey(key) {
 
 /** All prompt text from an OpenAI / Gemini / Anthropic chat request. */
 function promptParts(body) {
-  const system = typeof body?.system === "string" ? body.system : "";
+  const system = typeof body?.system === "string" ? body.system : (typeof body?.system_instruction === "string" ? body.system_instruction : "");
   let user = "";
   if (Array.isArray(body?.messages)) {
     const last = body.messages[body.messages.length - 1];
@@ -57,6 +57,8 @@ function promptParts(body) {
       typeof last?.content === "string"
         ? last.content
         : JSON.stringify(last?.content ?? "");
+  } else if (typeof body?.input === "string") {
+    user = body.input;
   } else if (Array.isArray(body?.contents)) {
     const last = body.contents[body.contents.length - 1];
     user = (last?.parts ?? []).map((part) => part?.text ?? "").join(" ");
@@ -180,13 +182,13 @@ export function createStubAI() {
       }
 
       /* ── Google Gemini ── */
-      if (path.includes(":generateContent")) {
+      if (path === "/v1beta/interactions" || path.includes(":generateContent")) {
         const body = await readBody(req);
         const headerKey = req.headers["x-goog-api-key"] || "";
         const queryKey = url.searchParams.get("key") || "";
         const key = headerKey || queryKey;
         const verdict = classifyKey(key);
-        const model = path.match(/models\/([^:]+):/)?.[1] ?? "?";
+        const model = body.model ?? path.match(/models\/([^:]+):/)?.[1] ?? "?";
         requests.push({
           provider: "google",
           path,
@@ -197,13 +199,14 @@ export function createStubAI() {
           ...promptParts(body),
         });
         if (writeError(res, "google", verdict)) return;
+        if (path === "/v1beta/interactions") {
+          return json(res, 200, {
+            id: "interaction_stub",
+            steps: [{ type: "model_output", content: [{ type: "text", text: successContent("google", body) }] }],
+          });
+        }
         return json(res, 200, {
-          candidates: [
-            {
-              content: { parts: [{ text: successContent("google", body) }], role: "model" },
-              finishReason: "STOP",
-            },
-          ],
+          candidates: [{ content: { parts: [{ text: successContent("google", body) }], role: "model" }, finishReason: "STOP" }],
           usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 2 },
         });
       }

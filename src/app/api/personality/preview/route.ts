@@ -26,11 +26,11 @@ function syntheticComment(text: string, personality: Personality): CommentRecord
     id: "preview",
     userId: personality.userId,
     channelId: personality.channelId,
-    author: "Sample viewer",
+    author: "the viewer",
     authorHandle: "",
     avatarHue: 210,
     text,
-    videoTitle: "your latest video",
+    videoTitle: "",
     likes: 0,
     createdAt: new Date().toISOString(),
     status: "new",
@@ -47,8 +47,8 @@ export async function POST(req: Request): Promise<NextResponse> {
 
     const body = await readJson<{ text?: string; channelId?: string | null }>(req);
     const text = (body.text ?? "").trim();
-    if (text.length < 2) return fail(400, "Write a sample comment to preview a reply.");
-    if (text.length > 1000) return fail(400, "Sample comment is too long (max 1000 characters).");
+    if (text.length < 2) return fail(400, "Enter a comment to preview a reply.");
+    if (text.length > 1000) return fail(400, "Comment is too long (max 1000 characters).");
 
     const last = lastPreviewAt.get(user.id) ?? 0;
     if (Date.now() - last < 1000) {

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { ArrowRight, AlertTriangle, PlayCircle } from "lucide-react";
+import { ArrowRight, AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, Input } from "@/components/ui/field";
 import { validateLogin, type FieldErrors } from "@/lib/validation";
@@ -29,7 +29,6 @@ export function LoginForm({
     oauthError && ERROR_MESSAGES[oauthError] ? ERROR_MESSAGES[oauthError] : null
   );
   const [loading, setLoading] = useState(false);
-  const [demoLoading, setDemoLoading] = useState(false);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -62,24 +61,6 @@ export function LoginForm({
     }
   }
 
-  async function demo() {
-    setDemoLoading(true);
-    setFormError(null);
-    try {
-      const res = await fetch("/api/auth/demo", { method: "POST" });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setFormError(data.error ?? "Could not start the demo.");
-        return;
-      }
-      router.push("/dashboard");
-      router.refresh();
-    } catch {
-      setFormError("Network error — check your connection and try again.");
-    } finally {
-      setDemoLoading(false);
-    }
-  }
 
   return (
     <div className="anim-fade-up">
@@ -168,20 +149,6 @@ export function LoginForm({
           {!loading && <ArrowRight size={15} />}
         </Button>
       </form>
-
-      <div className="my-5 flex items-center gap-3">
-        <span className="h-px flex-1 bg-white/8" />
-        <span className="text-[11px] uppercase tracking-wider text-zinc-600">or</span>
-        <span className="h-px flex-1 bg-white/8" />
-      </div>
-
-      <Button variant="secondary" onClick={demo} loading={demoLoading} className="h-11 w-full">
-        {!demoLoading && <PlayCircle size={15} />}
-        Explore the demo dashboard
-      </Button>
-      <p className="mt-2.5 text-center text-[11.5px] text-zinc-600">
-        Creates a real Supabase account with clearly-labelled sample data
-      </p>
 
       <p className="mt-7 text-center text-sm text-zinc-500">
         New here?{" "}

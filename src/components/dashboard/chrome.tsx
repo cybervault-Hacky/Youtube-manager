@@ -67,7 +67,7 @@ export function DashboardChrome({
 
   return (
     <div className="min-h-dvh bg-ink-950">
-      <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-white/8 bg-ink-950/85 px-4 backdrop-blur-xl sm:px-6">
+      <header className="sticky top-0 z-30 flex min-h-16 items-center justify-between gap-3 border-b border-white/8 bg-ink-950/90 px-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[env(safe-area-inset-top)] pb-2 backdrop-blur-xl sm:gap-4 sm:px-6 sm:py-0">
         <div className="flex min-w-0 items-center gap-3">
           <AwwwardsMenu unread={unread} />
           <div className="min-w-0">
@@ -127,7 +127,7 @@ export function DashboardChrome({
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-[1400px] px-4 py-6 sm:px-6 lg:px-8">{children}</main>
+      <main className="mx-auto w-full max-w-[1600px] min-w-0 px-[max(1rem,env(safe-area-inset-left))] py-5 sm:px-6 sm:py-6 lg:px-8">{children}</main>
     </div>
   );
 }
