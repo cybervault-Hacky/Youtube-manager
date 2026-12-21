@@ -4,11 +4,18 @@ import { ensureProfile } from "@/lib/db/queries";
 import { createClient } from "@/lib/supabase/server";
 import { getSiteUrl, isSupabaseConfigured } from "@/lib/supabase/config";
 import { fail, handleApiError, readJson } from "@/lib/api";
+import { consumeRateLimit, tooManyAttempts } from "@/lib/auth/rate-limit";
 import { validateRegister } from "@/lib/validation";
 
 /** POST /api/auth/register — Supabase Auth email/password sign-up. */
 export async function POST(req: Request): Promise<NextResponse> {
   try {
+    // Separate scope from login so a login burst never blocks sign-ups
+    // (and vice versa). Checked before any email handling — a throttled
+    // response says nothing about whether the address exists.
+    const rate = consumeRateLimit("register", req);
+    if (!rate.allowed) return tooManyAttempts(rate.retryAfterSeconds);
+
     if (!isSupabaseConfigured()) {
       return fail(
         503,

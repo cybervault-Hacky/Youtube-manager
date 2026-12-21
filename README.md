@@ -55,6 +55,9 @@ refused by the automation engine, so nothing fake can ever be mistaken for live 
 |                                | `openssl rand -hex 32`; unset disables the endpoint (503)        |
 | `AUTOMATION_STALE_LOCK_MS`     | Stale-job recovery threshold in ms (default `300000`) — see      |
 |                                | "Background automation" below                                    |
+| `AUTH_RATE_LIMIT_MAX`          | Login/register rate limit per IP per window (default `20`) — see  |
+|                                | "Rate limiting" below                                            |
+| `AUTH_RATE_LIMIT_WINDOW_MS`    | Rate-limit window in ms (default `60000`)                        |
 
 > **There are no provider API keys in the environment.** AI keys are added per user
 > from the AI API Settings dashboard, stored AES-256-GCM encrypted, and decrypted
@@ -255,6 +258,7 @@ Fill every required value (see the table above). For production, additionally:
 | `AUTOMATION_TICK_MS`| `30000` (default) runs Path A (in-process interval — single instance only). Set `0` when using Path B (platform cron) instead; the dashboard shows scheduler state honestly either way |
 | `CRON_SECRET`| Required for Path B: a long random secret (`openssl rand -hex 32`) that the platform cron sends as `Authorization: Bearer <secret>` to `POST /api/automation/cron` |
 | `AUTOMATION_STALE_LOCK_MS`| Optional. `300000` (5 min) default — how long a `running` job lock may be untouched before recovery requeues it |
+| `AUTH_RATE_LIMIT_MAX` / `_WINDOW_MS`| Optional. `20` requests per `60000` ms per IP per auth route (in-memory, per instance — see "Rate limiting") |
 | `SUPABASE_SERVICE_ROLE_KEY` | Required in production — account deletion and the scheduler both depend on it |
 | `YOUTUBE_*` test overrides | **Leave unset.** `YOUTUBE_OAUTH_TOKEN_URL` / `YOUTUBE_API_BASE_URL` / `*_BASE_URL` are integration-test hooks only |
 
@@ -359,9 +363,27 @@ when their retry budget is already spent. Recovery never steals a healthy
 claim (the transition re-checks status **and** the exact lock it observed)
 and is recorded in the activity log as **Recovered**.
 
+### Rate limiting
+
+`POST /api/auth/login` and `POST /api/auth/register` are throttled per
+client IP and route with an in-memory fixed window (default **20 requests
+per 60 s**, tunable via `AUTH_RATE_LIMIT_MAX` / `AUTH_RATE_LIMIT_WINDOW_MS`).
+Exceeding it returns `429` with a `Retry-After` header and a generic
+message that never reveals whether an email address exists; the counter
+runs before any credential handling. Password reset keeps its own separate
+throttle, so the three flows never interfere with each other.
+
+**Limitations of in-memory limiting:** state lives in one server process —
+it resets on restart and is **not shared across instances**. Under
+multi-instance (or serverless) hosting each instance enforces the limit
+independently, so a determined attacker can spread requests across
+instances. Treat it as an inner layer: keep an outer one — platform/edge
+rate limiting (CDN, WAF, Vercel/Cloudflare rules) and/or Supabase
+GoTrue's built-in authentication rate limits.
+
 ### 7. Pre-launch checklist
 
-- [ ] `npm test` — all nine suites green (see Testing).
+- [ ] `npm test` — all eleven suites green (see Testing).
 - [ ] `npm run typecheck` and `npm run build` clean.
 - [ ] Migrations applied; every table has RLS enabled (verified by the RLS suite).
 - [ ] `AUTH_SECRET` is a real `openssl rand -hex 32` value (never the example).
@@ -392,7 +414,7 @@ Anything that fails there is a bug — do not ship until it passes.
 ## Testing
 
 ```bash
-npm test                    # runs all nine suites below
+npm test                    # runs all eleven suites below
 npm run test:rls            # PGlite: applies the real migrations, impersonates
                             # two users + anon, and asserts cross-user isolation,
                             # anon denial, and plaintext-rejection CHECKs
@@ -424,6 +446,11 @@ npm run test:recovery       # stale-job recovery (configurable timeout, retry
                             # limits, healthy claims never stolen), concurrent
                             # claiming, cron endpoint auth (401/503/200),
                             # retry exhaustion, emergency stop on the cron path
+npm run test:keywords       # keyword/blocked-word textarea parsing (commas,
+                            # newlines, words containing "n", mixed input)
+npm run test:ratelimit      # login/register rate limiting: normal requests,
+                            # 429 + Retry-After, window retry, per-IP and
+                            # per-route isolation, password reset untouched
 ```
 
 The suites run against a real hosted project automatically when

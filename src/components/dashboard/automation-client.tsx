@@ -24,13 +24,7 @@ import type {
   AutomationStatus,
   EngineMode,
 } from "@/lib/db/types";
-
-function parseWords(value: string): string[] {
-  return value
-    .split(/[,\\n]/)
-    .map((w) => w.trim())
-    .filter(Boolean);
-}
+import { parseWords } from "@/lib/automation/words";
 
 const MODE_OPTIONS: {
   id: EngineMode;

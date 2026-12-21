@@ -4,11 +4,17 @@ import { ensureProfile } from "@/lib/db/queries";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { fail, handleApiError, readJson } from "@/lib/api";
+import { consumeRateLimit, tooManyAttempts } from "@/lib/auth/rate-limit";
 import { validateLogin } from "@/lib/validation";
 
 /** POST /api/auth/login — Supabase Auth password sign-in. */
 export async function POST(req: Request): Promise<NextResponse> {
   try {
+    // Throttle first: counts every attempt per client, runs before any
+    // credential/email handling, and answers generically (no enumeration).
+    const rate = consumeRateLimit("login", req);
+    if (!rate.allowed) return tooManyAttempts(rate.retryAfterSeconds);
+
     if (!isSupabaseConfigured()) {
       return fail(
         503,
