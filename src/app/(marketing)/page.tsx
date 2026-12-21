@@ -3,7 +3,6 @@ import {
   ArrowRight,
   BarChart3,
   Bot,
-  Check,
   KeyRound,
   MessageSquareText,
   MousePointerClick,
@@ -14,7 +13,6 @@ import {
 } from "lucide-react";
 import { AreaChart } from "@/components/charts/charts";
 import { Badge } from "@/components/ui/badge";
-import { PRICING_TIERS } from "@/lib/pricing";
 import { cn } from "@/lib/utils";
 
 const HERO_CHART = [
@@ -118,7 +116,7 @@ function HeroMock() {
           <span className="h-2.5 w-2.5 rounded-full bg-[#febc2e]" />
           <span className="h-2.5 w-2.5 rounded-full bg-[#28c840]" />
           <span className="ml-3 rounded-md border border-white/8 bg-black/40 px-3 py-1 font-mono text-[10px] text-zinc-600">
-            app.ai-youtube-manager/dashboard
+            app/dashboard
           </span>
         </div>
 
@@ -246,7 +244,7 @@ export default function LandingPage() {
             Bring-your-own-key AI replies for YouTube
           </div>
 
-          <h1 className="anim-fade-up mt-7 text-4xl font-semibold leading-[1.05] tracking-tight text-gradient sm:text-6xl lg:text-7xl [animation-delay:80ms]">
+          <h1 data-blend-cursor className="anim-fade-up mt-7 text-4xl font-semibold leading-[1.05] tracking-tight text-gradient sm:text-6xl lg:text-7xl [animation-delay:80ms]">
             Your YouTube Channel.
             <br />
             <span className="text-gradient-red">Your AI.</span> Your Rules.
@@ -254,12 +252,12 @@ export default function LandingPage() {
 
           <p className="anim-fade-up mx-auto mt-6 max-w-2xl text-balance text-[15.5px] leading-relaxed text-zinc-400 sm:text-lg [animation-delay:160ms]">
             Automatic comment management with AI-powered replies. Connect your channels,
-            bring your own AI API key, and let AI YouTube Manager draft, moderate and send
+            bring your own AI API key, and let AI draft, moderate and send
             replies in your voice — with full approval control.
           </p>
 
           <div className="anim-fade-up mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row [animation-delay:240ms]">
-            <Link href="/register" className="btn btn-primary h-12 px-7 text-[15px]">
+            <Link href="/register" className="btn creative-button btn-primary h-12 px-7 text-[15px]">
               Get Started
               <ArrowRight size={16} />
             </Link>
@@ -269,7 +267,7 @@ export default function LandingPage() {
           </div>
 
           <p className="anim-fade-up mt-5 text-[12.5px] text-zinc-600 [animation-delay:300ms]">
-            Free plan available · No credit card · Revoke Google access anytime
+            Revoke Google access anytime
           </p>
 
           <HeroMock />
@@ -308,7 +306,7 @@ export default function LandingPage() {
               Everything between you and your comment section
             </h2>
             <p className="mt-4 text-[15px] leading-relaxed text-zinc-500">
-              Stop drowning in replies. AI YouTube Manager turns your comment section into a
+              Stop drowning in replies. This turns your comment section into a
               focused workflow — triage, draft, approve, analyze.
             </p>
           </div>
@@ -386,82 +384,6 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* ── Pricing preview ──────────────────────────────────────────────── */}
-      <section id="pricing" className="relative py-24 lg:py-28">
-        <div className="mx-auto max-w-6xl px-5 lg:px-8">
-          <div className="flex flex-col items-start justify-between gap-6 sm:flex-row sm:items-end">
-            <div className="max-w-xl">
-              <p className="overline">Pricing</p>
-              <h2 className="mt-3 text-3xl font-semibold tracking-tight text-gradient sm:text-4xl">
-                Simple plans, your own AI key
-              </h2>
-              <p className="mt-4 text-[15px] leading-relaxed text-zinc-500">
-                You bring the AI key — we keep the platform price honest. Start free today;
-                paid plans arrive when billing goes live.
-              </p>
-            </div>
-            <Link
-              href="/pricing"
-              className="group flex items-center gap-1.5 text-sm font-medium text-accent-400 transition-colors hover:text-accent-300"
-            >
-              Compare all plans
-              <ArrowRight size={14} className="transition-transform group-hover:translate-x-0.5" />
-            </Link>
-          </div>
-
-          <div className="mt-8 flex max-w-3xl items-start gap-3 rounded-xl border border-amber-500/25 bg-amber-500/[0.06] px-4 py-3.5">
-            <span aria-hidden className="mt-0.5 h-2 w-2 shrink-0 rounded-full bg-amber-400" />
-            <p className="text-[13px] leading-relaxed text-amber-200/90">
-              <strong className="font-semibold text-amber-100">Billing is not live yet.</strong>{" "}
-              Sign-up is free, no payment details are collected, and every account currently
-              has full access. Prices below describe the plans we intend to offer once
-              payments are connected.
-            </p>
-          </div>
-
-          <div className="mt-8 grid gap-4 lg:grid-cols-3">
-            {PRICING_TIERS.map((tier) => (
-              <div
-                key={tier.id}
-                className={cn(
-                  "card relative flex flex-col p-6",
-                  tier.featured && "border-accent-500/40 shadow-[0_0_60px_-20px_rgba(255,59,78,0.35)]"
-                )}
-              >
-                {tier.featured && (
-                  <span className="absolute -top-3 left-6 rounded-full bg-accent-500 px-3 py-1 text-[10.5px] font-semibold uppercase tracking-wider text-white">
-                    Most popular
-                  </span>
-                )}
-                <h3 className="text-sm font-semibold uppercase tracking-wider text-zinc-400">
-                  {tier.name}
-                </h3>
-                <div className="mt-3 flex items-baseline gap-1.5">
-                  <span className="text-4xl font-semibold tracking-tight text-white">
-                    ${tier.monthly}
-                  </span>
-                  <span className="text-sm text-zinc-500">/month</span>
-                </div>
-                <p className="mt-2 text-[13px] text-zinc-500">{tier.tagline}</p>
-                <ul className="mt-5 flex-1 space-y-2.5">
-                  {tier.features.slice(0, 5).map((f) => (
-                    <li key={f} className="flex items-start gap-2.5 text-[13.5px] text-zinc-400">
-                      <Check size={14} className="mt-0.5 shrink-0 text-accent-400" />
-                      {f}
-                    </li>
-                  ))}
-                </ul>
-                <Link
-                  href={tier.href}
-                  className={cn("btn mt-6 h-11 w-full", tier.featured ? "btn-primary" : "btn-secondary")}
-                >
-                  {tier.cta}
-                </Link>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
 
       {/* ── CTA ──────────────────────────────────────────────────────────── */}
       <section className="pb-24">
@@ -474,16 +396,13 @@ export default function LandingPage() {
                 Take back your comment section
               </h2>
               <p className="mx-auto mt-4 max-w-xl text-[15px] leading-relaxed text-zinc-400">
-                Set up in minutes. Draft your first AI reply today — free, with your own key
+                Set up in minutes. Draft your first AI reply today with your own key
                 and your own rules.
               </p>
               <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-                <Link href="/register" className="btn btn-primary h-12 px-7 text-[15px]">
-                  Get Started free
+                <Link href="/register" className="btn creative-button btn-primary h-12 px-7 text-[15px]">
+                  Get Started
                   <ArrowRight size={16} />
-                </Link>
-                <Link href="/pricing" className="btn btn-secondary h-12 px-6 text-[15px]">
-                  View pricing
                 </Link>
               </div>
             </div>

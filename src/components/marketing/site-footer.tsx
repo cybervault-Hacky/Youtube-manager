@@ -1,13 +1,11 @@
 import Link from "next/link";
 import { Github, Youtube } from "@/components/brand/icons";
-import { Logo } from "@/components/brand/logo";
 
 const COLUMNS: Array<{ title: string; links: Array<{ href: string; label: string }> }> = [
   {
     title: "Product",
     links: [
       { href: "/features", label: "Features" },
-      { href: "/pricing", label: "Pricing" },
       { href: "/register", label: "Get started" },
       { href: "/login", label: "Sign in" },
     ],
@@ -36,10 +34,7 @@ export function SiteFooter() {
       <div className="mx-auto max-w-6xl px-5 py-14 lg:px-8">
         <div className="grid gap-10 md:grid-cols-[1.4fr_repeat(3,1fr)]">
           <div>
-            <Link href="/" aria-label="AI YouTube Manager home">
-              <Logo />
-            </Link>
-            <p className="mt-4 max-w-xs text-sm leading-relaxed text-zinc-500">
+            <p className="max-w-xs text-sm leading-relaxed text-zinc-500">
               AI-powered comment management for YouTube creators. Your channel, your AI
               API key, your rules.
             </p>
@@ -88,7 +83,7 @@ export function SiteFooter() {
 
         <div className="mt-12 flex flex-col items-start justify-between gap-4 border-t border-white/8 pt-6 sm:flex-row sm:items-center">
           <p className="text-xs text-zinc-600">
-            © {new Date().getFullYear()} AI YouTube Manager. All rights reserved.
+            © {new Date().getFullYear()}. All rights reserved.
           </p>
           <p className="flex items-center gap-2 text-xs text-zinc-600">
             <span className="live-dot inline-block h-1.5 w-1.5 rounded-full bg-ok-400" />

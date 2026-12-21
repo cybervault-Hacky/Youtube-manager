@@ -22,14 +22,20 @@
     "test:ratelimit": "node tests/auth-rate-limit.test.mjs"
   },
   "dependencies": {
+    "@react-three/drei": "^10.7.9",
+    "@react-three/fiber": "^9.8.2",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.1",
+    "framer-motion": "^15.0.3",
     "geist": "1.10.0",
+    "gsap": "^3.15.1",
     "lucide-react": "1.94.0",
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "server-only": "^0.0.1"
+    "sass": "^1.109.0",
+    "server-only": "^0.0.1",
+    "three": "^0.188.0"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.3",

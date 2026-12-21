@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {
@@ -27,9 +26,9 @@ import type { AiKey, ProviderId } from "@/lib/db/types";
 type SafeKey = Omit<AiKey, "encrypted">;
 
 const CONSOLE_URLS: Record<ProviderId, { label: string; url: string }> = {
-  openai: { label: "platform.openai.com/api-keys", url: "https://platform.openai.com/api-keys" },
-  anthropic: { label: "console.anthropic.com", url: "https://console.anthropic.com/settings/keys" },
-  google: { label: "aistudio.google.com/apikey", url: "https://aistudio.google.com/apikey" },
+  openai: { label: "platform.openai.com/api-keys", url: PROVIDERS.openai.keyUrl },
+  anthropic: { label: "console.anthropic.com/settings/keys", url: PROVIDERS.anthropic.keyUrl },
+  google: { label: "aistudio.google.com/app/apikey", url: PROVIDERS.google.keyUrl },
 };
 
 function StatusBadge({ k }: { k: SafeKey }) {
@@ -51,6 +50,8 @@ export function ApiSettingsClient({ keys }: { keys: SafeKey[] }) {
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [testingId, setTestingId] = useState<string | null>(null);
+  const [testingNew, setTestingNew] = useState(false);
+  const [newTestResult, setNewTestResult] = useState<{ ok: boolean; message: string } | null>(null);
 
   // Change-key flow
   const [editKey, setEditKey] = useState<SafeKey | null>(null);
@@ -94,6 +95,39 @@ export function ApiSettingsClient({ keys }: { keys: SafeKey[] }) {
       toast.error("Network error — please try again.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  /** Test a just-entered key server-side without persisting it. */
+  async function testNewKey() {
+    if (apiKey.trim().length < 12) {
+      setErrors((current) => ({ ...current, apiKey: "Enter a valid API key first." }));
+      return;
+    }
+    setTestingNew(true);
+    setNewTestResult(null);
+    try {
+      const res = await fetch("/api/ai-keys/test-connection", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ provider, apiKey: apiKey.trim(), model }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const message = data.error ?? "Could not test the connection.";
+        setNewTestResult({ ok: false, message });
+        toast.error(message);
+        return;
+      }
+      setNewTestResult({ ok: data.ok, message: data.message });
+      if (data.ok) toast.success(data.message ?? "Connection successful.");
+      else toast.error(data.message ?? "Connection test failed.");
+    } catch {
+      const message = "Network error — please try again.";
+      setNewTestResult({ ok: false, message });
+      toast.error(message);
+    } finally {
+      setTestingNew(false);
     }
   }
 
@@ -315,7 +349,7 @@ export function ApiSettingsClient({ keys }: { keys: SafeKey[] }) {
           {(Object.keys(PROVIDERS) as ProviderId[]).map((p) => (
             <a
               key={p}
-              href={CONSOLE_URLS[p].url}
+              href={PROVIDERS[p].keyUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="group rounded-xl border border-white/8 bg-white/[0.02] p-4 transition hover:border-white/15 hover:bg-white/[0.04]"
@@ -333,16 +367,13 @@ export function ApiSettingsClient({ keys }: { keys: SafeKey[] }) {
               <p className="mt-2 text-[12px] text-zinc-500">
                 Default model: <span className="font-mono text-zinc-400">{PROVIDERS[p].defaultModel}</span>
               </p>
+              <p className="mt-2 text-[12px] leading-relaxed text-zinc-500">{PROVIDERS[p].availability}</p>
             </a>
           ))}
         </div>
         <p className="mt-4 text-[12.5px] leading-relaxed text-zinc-600">
-          Your provider billing is separate from your AI YouTube Manager plan — you only pay
-          your provider for the tokens you use.{" "}
-          <Link href="/pricing" className="text-zinc-500 underline-offset-2 hover:text-zinc-300 hover:underline">
-            Platform plans
-          </Link>{" "}
-          cover channels and automation.
+          Keys are supplied by you and used with your own provider account. Provider pricing,
+          billing, model access and limits are determined by each provider.
         </p>
       </div>
 
@@ -412,6 +443,13 @@ export function ApiSettingsClient({ keys }: { keys: SafeKey[] }) {
             />
           </Field>
           {errors.model && <p className="field-error">{errors.model}</p>}
+          {newTestResult && (
+            <p className={cn("rounded-lg border px-3 py-2 text-[12px]", newTestResult.ok
+              ? "border-ok-400/25 bg-ok-400/8 text-ok-400"
+              : "border-accent-500/25 bg-accent-500/8 text-accent-300")}>
+              {newTestResult.message}
+            </p>
+          )}
 
           <div className="flex items-start gap-2.5 rounded-lg border border-white/8 bg-black/30 p-3 text-[12px] leading-relaxed text-zinc-500">
             <ShieldCheck size={14} className="mt-0.5 shrink-0 text-ok-400" />
@@ -421,6 +459,10 @@ export function ApiSettingsClient({ keys }: { keys: SafeKey[] }) {
           <div className="flex justify-end gap-2.5">
             <Button type="button" variant="secondary" onClick={() => setOpen(false)}>
               Cancel
+            </Button>
+            <Button type="button" variant="secondary" loading={testingNew} onClick={testNewKey}>
+              {!testingNew && <PlugZap size={15} />}
+              Test connection
             </Button>
             <Button type="submit" loading={saving}>
               {!saving && <KeyRound size={15} />}

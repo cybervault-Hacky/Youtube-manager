@@ -88,7 +88,7 @@ export async function POST(req: Request): Promise<NextResponse> {
     await recordActivity(user!.id, "account.register", "Account created", user!.email!);
     await notify(user!.id, {
       type: "welcome",
-      title: "Welcome to AI YouTube Manager 🎉",
+      title: "Welcome 🎉",
       body: "Connect your first channel and add an AI API key to start managing comments.",
       href: "/dashboard/channels",
     });
